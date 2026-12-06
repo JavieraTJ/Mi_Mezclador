@@ -229,7 +229,6 @@
         btn.textContent = '▶ Encender'; btn.classList.remove('active');
       }
     }
-
     function limpiarEstilosPresets() {
       document.querySelectorAll('.presets button').forEach(b => {
         b.classList.remove('selected'); b.style.borderColor = ''; b.style.color = ''; b.style.background = '';
@@ -334,7 +333,6 @@
       document.getElementById('align-progress-track').classList.add('hidden');
       document.getElementById('align-progress-fill').style.width = '0%';
     }
-
     let ambActivo = false, ambNodes = [], ambGain = null;
     function toggleAmbiente() {
       const btn = document.getElementById('btn-amb');
@@ -450,3 +448,4 @@
   </script>
 </body>
 </html>
+
