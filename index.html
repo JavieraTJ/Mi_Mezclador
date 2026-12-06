@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Mezclador Zen: Música + Frecuencias</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --accent2: #a855f7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; gap: 16px; max-width: 520px; margin-inline: auto;
+    }
+    h1 { font-size: 1.25rem; text-align: center; margin: 4px 0; color: var(--accent); }
+    .card {
+      background: var(--card); border-radius: 16px; padding: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; flex-direction: column; gap: 12px;
+    }
+    .card h2 { margin: 0; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    .row { display: flex; gap: 8px; }
+    input[type="text"], select {
+      flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #334155;
+      background: #0f172a; color: var(--text); font-size: 0.9rem;
+    }
+    button {
+      padding: 10px 14px; border: none; border-radius: 10px; font-weight: 600;
+      background: var(--accent); color: #0f172a; cursor: pointer; font-size: 0.9rem;
+    }
+    button.active { background: #22c55e; color: #052e16; }
+    button.secondary { background: #334155; color: var(--text); }
+    .slider-group { display: flex; flex-direction: column; gap: 4px; }
+    .slider-label { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); height: 6px; }
+    .video-box {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000;
+      border-radius: 12px; overflow: hidden;
+    }
+    #yt-player { width: 100%; height: 100%; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .presets button { font-size: 0.78rem; padding: 6px 10px; background: #334155; color: var(--text); }
+    .note { font-size: 0.78rem; color: var(--muted); line-height: 1.4; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <h1>🎧 Mezclador de Frecuencias</h1>
+
+  <!-- CANAL 1: YOUTUBE -->
+  <div class="card">
+    <h2>1. Música de YouTube</h2>
+    <div class="row">
+      <input type="text" id="yt-url" placeholder="Pega aquí el enlace de YouTube..." />
+      <button onclick="cargarYoutube()">Cargar</button>
+    </div>
+    <div class="video-box">
+      <div id="yt-player"></div>
+    </div>
+    <div class="slider-group">
+      <div class="slider-label"><span>Volumen Música</span><span id="yt-vol-txt">80%</span></div>
+      <input type="range" id="yt-vol" min="0" max="100" value="80" oninput="cambiarVolumenYT(this.value)" />
+    </div>
+  </div>
+
+  <!-- CANAL 2: FRECUENCIAS Y ONDAS BINAURALES -->
+  <div class="card">
+    <h2>
+      <span>2. Frecuencias / Binaurales</span>
+      <button id="btn-osc" onclick="toggleFrecuencia()">▶ Encender</button>
+    </h2>
+
+    <div class="presets">
+      <button onclick="aplicarPreset(432, 0)">432 Hz (Armonía)</button>
+      <button onclick="aplicarPreset(528, 0)">528 Hz (Reparación)</button>
+      <button onclick="aplicarPreset(200, 4)">Theta 4 Hz (Meditación)</button>
+      <button onclick="aplicarPreset(200, 10)">Alpha 10 Hz (Calma/Foco)</button>
+      <button onclick="aplicarPreset(150, 2)">Delta 2 Hz (Sueño)</button>
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Frecuencia Base (Oído Izq.)</span><span id="base-hz-txt">432 Hz</span></div>
+      <input type="range" id="base-hz" min="60" max="963" step="1" value="432" oninput="actualizarFrecuencia()" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Diferencia Binaural (Oído Der. +Hz)</span><span id="bin-hz-txt">0 Hz (Pura)</span></div>
+      <input type="range" id="bin-hz" min="0" max="40" step="0.5" value="0" oninput="actualizarFrecuencia()" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Volumen Frecuencia</span><span id="osc-vol-txt">15%</span></div>
+      <input type="range" id="osc-vol" min="0" max="100" value="15" oninput="actualizarFrecuencia()" />
+    </div>
+  </div>
+
+  <!-- CANAL 3: SUBLIMINALES / CÓDIGOS SAGRADOS -->
+  <div class="card">
+    <h2>
+      <span>3. Subliminales / Códigos (Bucle)</span>
+      <button id="btn-sub" class="secondary" onclick="toggleSubliminal()">▶ Play</button>
+    </h2>
+    <input type="file" id="sub-file" accept="audio/*" onchange="cargarAudioLocal(event)" />
+    <audio id="sub-audio" loop></audio>
+    <div class="slider-group">
+      <div class="slider-label"><span>Volumen Subliminal</span><span id="sub-vol-txt">20%</span></div>
+      <input type="range" id="sub-vol" min="0" max="100" value="20" oninput="cambiarVolumenSub(this.value)" />
+    </div>
+  </div>
+
+  <p class="note">
+    💡 Consejo: Para ondas binaurales usa auriculares. Mantén la pantalla encendida (puedes bajar el brillo al mínimo) para que YouTube no se pause.
+  </p>
+
+  <!-- API OFICIAL DE YOUTUBE -->
+  <script src="https://youtube.com"></script>
+  <script>
+    // --- 1. LÓGICA DE YOUTUBE ---
+    let ytPlayer = null;
+    let ytListo = false;
+
+    function onYouTubeIframeAPIReady() {
+      ytPlayer = new YT.Player('yt-player', {
+        height: '100%',
+        width: '100%',
+        videoId: 'jfKfPfyJRdk', // Música lofi de ejemplo inicial
+        playerVars: { 'playsinline': 1, 'rel': 0 },
+        events: {
+          'onReady': () => {
+            ytListo = true;
+            ytPlayer.setVolume(80);
+          }
+        }
+      });
+    }
+
+    function extraerIdYoutube(url) {
+      const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+      const match = url.match(regExp);
+      return match ? match[1] : null;
+    }
+
+    function cargarYoutube() {
+      const url = document.getElementById('yt-url').value.trim();
+      const id = extraerIdYoutube(url);
+      if (id && ytListo) {
+        ytPlayer.loadVideoById(id);
+      } else {
+        alert('Por favor pega un enlace válido de YouTube.');
+      }
+    }
+
+    function cambiarVolumenYT(val) {
+      document.getElementById('yt-vol-txt').textContent = val + '%';
+      if (ytListo) ytPlayer.setVolume(Number(val));
+    }
+
+    // --- 2. GENERADOR DE FRECUENCIAS (WEB AUDIO API) ---
+    let audioCtx = null;
+    let oscIzq = null;
+    let oscDer = null;
+    let gainNode = null;
+    let oscActivo = false;
+
+    function toggleFrecuencia() {
+      const btn = document.getElementById('btn-osc');
+      if (!oscActivo) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        oscIzq = audioCtx.createOscillator();
+        oscDer = audioCtx.createOscillator();
+        const merger = audioCtx.createChannelMerger(2);
+        gainNode = audioCtx.createGain();
+
+        oscIzq.type = 'sine';
+        oscDer.type = 'sine';
+
+        oscIzq.connect(merger, 0, 0); // Canal izquierdo
+        oscDer.connect(merger, 0, 1); // Canal derecho
+        merger.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        actualizarFrecuencia();
+        oscIzq.start();
+        oscDer.start();
+
+        oscActivo = true;
+        btn.textContent = '⏸ Apagar';
+        btn.classList.add('active');
+      } else {
+        oscIzq.stop();
+        oscDer.stop();
+        oscActivo = false;
+        btn.textContent = '▶ Encender';
+        btn.classList.remove('active');
+      }
+    }
+
+    function actualizarFrecuencia() {
+      const base = parseFloat(document.getElementById('base-hz').value);
+      const bin = parseFloat(document.getElementById('bin-hz').value);
+      const vol = parseFloat(document.getElementById('osc-vol').value);
+
+      document.getElementById('base-hz-txt').textContent = base + ' Hz';
+      document.getElementById('bin-hz-txt').textContent = bin === 0 ? '0 Hz (Pura)' : `+${bin} Hz (${base + bin} Hz Der.)`;
+      document.getElementById('osc-vol-txt').textContent = vol + '%';
+
+      if (oscActivo && oscIzq && oscDer && gainNode) {
+        oscIzq.frequency.setValueAtTime(base, audioCtx.currentTime);
+        oscDer.frequency.setValueAtTime(base + bin, audioCtx.currentTime);
+        // Curva suave para que el oído no se sature
+        gainNode.gain.setValueAtTime(Math.pow(vol / 100, 2) * 0.4, audioCtx.currentTime);
+      }
+    }
+
+    function aplicarPreset(base, bin) {
+      document.getElementById('base-hz').value = base;
+      document.getElementById('bin-hz').value = bin;
+      actualizarFrecuencia();
+      if (!oscActivo) toggleFrecuencia();
+    }
+
+    // --- 3. REPRODUCTOR SUBLIMINAL / CÓDIGOS SAGRADOS ---
+    const subAudio = document.getElementById('sub-audio');
+
+    function cargarAudioLocal(event) {
+      const file = event.target.files[0];
+      if (file) {
+        subAudio.src = URL.createObjectURL(file);
+        subAudio.volume = document.getElementById('sub-vol').value / 100;
+        subAudio.play();
+        const btn = document.getElementById('btn-sub');
+        btn.textContent = '⏸ Pausar';
+        btn.classList.add('active');
+      }
+    }
+
+    function toggleSubliminal() {
+      if (!subAudio.src) {
+        alert('Primero selecciona un archivo de audio desde tu celular.');
+        return;
+      }
+      const btn = document.getElementById('btn-sub');
+      if (subAudio.paused) {
+        subAudio.play();
+        btn.textContent = '⏸ Pausar';
+        btn.classList.add('active');
+      } else {
+        subAudio.pause();
+        btn.textContent = '▶ Play';
+        btn.classList.remove('active');
+      }
+    }
+
+    function cambiarVolumenSub(val) {
