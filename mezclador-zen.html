@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Mezclador Zen</title>
+  <style>
+    :root { --bg: #0b1120; --card: #151e32; --border: #26334d; --input: #0b1120; --accent: #38bdf8; --active: #10b981; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; padding: 20px 16px 36px; background: radial-gradient(circle at top, #172554 0%, var(--bg) 45%); color: var(--text); display: flex; flex-direction: column; gap: 16px; max-width: 520px; margin-inline: auto; min-height: 100vh; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
+    h1 { font-size: 1.2rem; margin: 0; background: linear-gradient(90deg, #38bdf8, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .timer-box { display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--border); padding: 6px 10px; border-radius: 99px; font-size: 0.8rem; }
+    .timer-box select { background: transparent; border: none; color: var(--accent); font-weight: 600; outline: none; }
+    .timer-box select option { background: var(--card); color: var(--text); }
+    #timer-display { font-variant-numeric: tabular-nums; color: var(--active); font-weight: 600; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); display: flex; flex-direction: column; gap: 14px; }
+    .card h2 { margin: 0; font-size: 0.98rem; display: flex; justify-content: space-between; align-items: center; color: #e2e8f0; }
+    .row { display: flex; gap: 8px; }
+    input[type="text"], select.styled-select { flex: 1; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--input); color: var(--text); font-size: 0.9rem; outline: none; }
+    button { padding: 10px 16px; border: none; border-radius: 12px; font-weight: 600; background: var(--accent); color: #082f49; cursor: pointer; font-size: 0.88rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    button.active { background: var(--active); color: #022c22; }
+    button.secondary { background: #26334d; color: var(--text); }
+    .tabs { display: flex; background: var(--input); padding: 4px; border-radius: 10px; border: 1px solid var(--border); gap: 4px; }
+    .tab-btn { flex: 1; padding: 7px 10px; background: transparent; color: var(--muted); font-size: 0.8rem; border-radius: 8px; }
+    .tab-btn.active-tab { background: #202d47; color: var(--text); }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hidden { display: none !important; }
+    #tab-chakras:not(.hidden) { display: flex; flex-direction: column; gap: 12px; }
+    .presets button { font-size: 0.78rem; padding: 7px 11px; background: #202d47; color: #cbd5e1; border: 1px solid transparent; }
+    .presets button.selected { background: rgba(56,189,248,0.15); color: var(--accent); border-color: var(--accent); }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .chakra-guide { background: var(--input); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+    .chakra-meta { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); }
+    .chakra-affirmation { font-size: 0.86rem; font-style: italic; color: #f1f5f9; margin: 0; }
+    .align-box { display: flex; flex-direction: column; gap: 8px; }
+    .btn-align { flex: 1; background: linear-gradient(90deg, rgba(56,189,248,0.15), rgba(168,85,247,0.15)); border: 1px solid #334155; color: #e2e8f0; font-size: 0.82rem; padding: 9px 12px; }
+    .btn-align.running { background: linear-gradient(90deg, #38bdf8, #a855f7); color: #090d16; border-color: transparent; }
+    .progress-track { width: 100%; height: 5px; background: var(--input); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ef4444, #eab308, #22c55e, #38bdf8, #a855f7); transition: width 0.5s linear; }
+    .slider-group { display: flex; flex-direction: column; gap: 8px; }
+    .slider-label { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--muted); }
+    input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; background: #26334d; border-radius: 99px; outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; cursor: pointer; }
+    .video-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #070b14; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    #yt-player { width: 100%; height: 100%; }
+    .file-upload { display: flex; align-items: center; gap: 10px; background: var(--input); border: 1px dashed #334155; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
+    .file-upload input[type="file"] { display: none; }
+    .file-btn { background: #26334d; color: var(--text); padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+    #file-name { font-size: 0.82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .note { font-size: 0.78rem; color: var(--muted); line-height: 1.5; text-align: center; margin: 4px 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎧 Mezclador Zen</h1>
+    <div class="timer-box">
+      <span>⏱️</span>
+      <select id="sleep-timer" onchange="iniciarTemporizador(this.value)">
+        <option value="0">Sin límite</option><option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option>
+      </select>
+      <span id="timer-display"></span>
+    </div>
+  </header>
+
+  <div class="card">
+    <h2>1. Música de YouTube</h2>
+    <div class="row">
+      <input type="text" id="yt-url" placeholder="Pega aquí el enlace de YouTube..." onkeypress="if(event.key==='Enter') cargarYoutube()" />
+      <button onclick="cargarYoutube()">Cargar</button>
+    </div>
+    <div class="video-box"><div id="yt-player"></div></div>
+    <div class="slider-group">
+      <div class="slider-label"><span>Volumen Música</span><span id="yt-vol-txt">80%</span></div>
+      <input type="range" id="yt-vol" min="0" max="100" value="80" oninput="cambiarVolumenYT(this.value)" />
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>2. Frecuencias / Chakras</span><button id="btn-osc" onclick="toggleFrecuencia()">▶ Encender</button></h2>
+    <div class="tabs">
+      <button class="tab-btn active-tab" onclick="cambiarTab('binaural', this)">Ondas Binaurales</button>
+      <button class="tab-btn" onclick="cambiarTab('chakras', this)">7 Chakras</button>
+    </div>
+    <div class="presets" id="tab-binaural">
+      <button class="selected" onclick="aplicarPreset(432, 0, this)">432 Hz (Armonía)</button>
+      <button onclick="aplicarPreset(528, 0, this)">528 Hz (Reparación)</button>
+      <button onclick="aplicarPreset(200, 4, this)">Theta 4 Hz (Meditación)</button>
+      <button onclick="aplicarPreset(200, 10, this)">Alpha 10 Hz (Calma/Foco)</button>
+      <button onclick="aplicarPreset(150, 2, this)">Delta 2 Hz (Sueño)</button>
+    </div>
+    <div id="tab-chakras" class="hidden">
+      <div class="presets" id="chakra-buttons">
+        <button data-idx="0" onclick="seleccionarChakra(0, this)"><span class="dot" style="background:#ef4444"></span> Raíz · 396 Hz</button>
+        <button data-idx="1" onclick="seleccionarChakra(1, this)"><span class="dot" style="background:#f97316"></span> Sacro · 417 Hz</button>
+        <button data-idx="2" onclick="seleccionarChakra(2, this)"><span class="dot" style="background:#eab308"></span> Plexo · 528 Hz</button>
+        <button data-idx="3" onclick="seleccionarChakra(3, this)"><span class="dot" style="background:#22c55e"></span> Corazón · 639 Hz</button>
+        <button data-idx="4" onclick="seleccionarChakra(4, this)"><span class="dot" style="background:#06b6d4"></span> Garganta · 741 Hz</button>
+        <button data-idx="5" onclick="seleccionarChakra(5, this)"><span class="dot" style="background:#6366f1"></span> Tercer Ojo · 852 Hz</button>
+        <button data-idx="6" onclick="seleccionarChakra(6, this)"><span class="dot" style="background:#a855f7"></span> Corona · 963 Hz</button>
+      </div>
+      <div class="chakra-guide hidden" id="chakra-guide">
+        <div class="chakra-meta"><strong id="chakra-title"></strong><span id="chakra-element"></span></div>
+        <p class="chakra-affirmation" id="chakra-affirmation"></p>
+      </div>
+      <div class="align-box">
+        <div class="row">
+          <select id="chakra-duration" class="styled-select" style="max-width:140px; font-size:0.8rem; padding:8px 10px;" onchange="actualizarTextoBotonAlineacion()">
+            <option value="1">1 min / chakra</option><option value="2">2 min / chakra</option><option value="3" selected>3 min / chakra</option><option value="5">5 min / chakra</option><option value="10">10 min / chakra</option>
+          </select>
+          <button class="btn-align" id="btn-align" onclick="toggleAlineacionChakras()">✨ Alinear Chakras (21 min)</button>
+        </div>
+        <div class="progress-track hidden" id="align-progress-track"><div class="progress-fill" id="align-progress-fill"></div></div>
+      </div>
+    </div>
+    <div class="slider-group">
+      <div class="slider-label"><span>Frecuencia Base (Oído Izq.)</span><span id="base-hz-txt">432 Hz</span></div>
+      <input type="range" id="base-hz" min="60" max="963" step="1" value="432" oninput="actualizarFrecuencia(true)" />
+    </div>
+    <div class="slider-group">
+      <div class="slider-label"><span>Diferencia Binaural (Oído Der. +Hz)</span><span id="bin-hz-txt">0 Hz (Pura)</span></div>
+      <input type="range" id="bin-hz" min="0" max="40" step="0.5" value="0" oninput="actualizarFrecuencia(true)" />
+    </div>
+    <div class="slider-group">
+      <div class="slider-label"><span>Volumen Frecuencia</span><span id="osc-vol-txt">15%</span></div>
+      <input type="range" id="osc-vol" min="0" max="100" value="15" oninput="actualizarFrecuencia(false)" />
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>3. Ambiente Natural (Sin conexión)</span><button id="btn-amb" class="secondary" onclick="toggleAmbiente()">▶ Activar</button></h2>
+    <div class="row">
+      <select id="amb-type" class="styled-select" onchange="cambiarTipoAmbiente()">
+        <option value="rain">🌧️ Lluvia suave constante</option><option value="pink">🌸 Ruido Rosa (Sueño profundo)</option><option value="bowl">🥣 Cuenco Tibetano (432 Hz armónico)</option>
+      </select>
+    </div>
+    <div class="slider-group">
+      <div class="slider-label"><span>Volumen Ambiente</span><span id="amb-vol-txt">30%</span></div>
+      <input type="range" id="amb-vol" min="0" max="100" value="30" oninput="cambiarVolumenAmbiente(this.value)" />
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>4. Subliminales / Códigos (Bucle)</span><button id="btn-sub" class="secondary" onclick="toggleSubliminal()">▶ Play</button></h2>
+    <label class="file-upload"><span class="file-btn">📁 Elegir audio</span><span id="file-name">Ningún archivo seleccionado</span><input type="file" id="sub-file" accept="audio/*" onchange="cargarAudioLocal(event)" /></label>
+    <audio id="sub-audio" loop playsinline></audio>
+    <div class="slider-group">
+      <div class="slider-label"><span>Volumen Subliminal</span><span id="sub-vol-txt">20%</span></div>
+      <input type="range" id="sub-vol" min="0" max="100" value="20" oninput="cambiarVolumenSub(this.value)" />
+    </div>
+  </div>
+  <p class="note">💡 Usa auriculares para el efecto binaural. Mantén la pantalla activa (brillo al mínimo) para que YouTube no se pause.</p>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    let audioCtx = null;
+    function obtenerAudioCtx() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    // Desbloqueo automático de AudioContext en el primer toque en móviles (iOS/Android)
+    ['touchstart', 'click'].forEach(evt => {
+      document.addEventListener(evt, () => {
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }, { passive: true });
+    });
+
+    let ytPlayer = null, ytListo = false;
+    function onYouTubeIframeAPIReady() {
+      try {
+        ytPlayer = new YT.Player('yt-player', {
+          height: '100%',
+          width: '100%',
+          videoId: 'jfKfPfyJRdk',
+          playerVars: { 'playsinline': 1, 'rel': 0, 'origin': window.location.origin },
+          events: {
+            'onReady': () => {
+              ytListo = true;
+              ytPlayer.setVolume(Number(document.getElementById('yt-vol').value) || 80);
+            }
+          }
+        });
+      } catch (e) {
+        console.error('Error iniciando YT.Player:', e);
+      }
+    }
+
+    function extraerIdYoutube(url) {
+      const m = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function cargarYoutube() {
+      const id = extraerIdYoutube(document.getElementById('yt-url').value.trim());
+      if (!id) { alert('Pega un enlace válido de YouTube.'); return; }
+      if (ytListo && ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        ytPlayer.loadVideoById(id);
+      } else {
+        document.getElementById('yt-player').innerHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+      }
+    }
+
+    function cambiarVolumenYT(val) {
+      document.getElementById('yt-vol-txt').textContent = val + '%';
+      if (ytListo && ytPlayer && typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(Number(val));
+    }
+
+    const CHAKRAS_DATA = [
+      { nombre: 'Muladhara · Raíz', hz: 396, color: '#ef4444', info: 'Base columna · Tierra', afirmacion: 'Estoy seguro, enraizado y en paz con el presente.' },
+      { nombre: 'Svadhisthana · Sacro', hz: 417, color: '#f97316', info: 'Abdomen bajo · Agua', afirmacion: 'Fluyo con creatividad, alegría y armonía emocional.' },
+      { nombre: 'Manipura · Plexo Solar', hz: 528, color: '#eab308', info: 'Boca del estómago · Fuego', afirmacion: 'Confío en mi poder interior, mi fuerza y mi propósito.' },
+      { nombre: 'Anahata · Corazón', hz: 639, color: '#22c55e', info: 'Centro del pecho · Aire', afirmacion: 'Abro mi corazón para dar y recibir amor incondicional.' },
+      { nombre: 'Vishuddha · Garganta', hz: 741, color: '#06b6d4', info: 'Garganta · Éter', afirmacion: 'Expreso mi verdad con claridad, calma y autenticidad.' },
+      { nombre: 'Ajna · Tercer Ojo', hz: 852, color: '#6366f1', info: 'Entrecejo · Luz', afirmacion: 'Confío en mi intuición y percibo con claridad interior.' },
+      { nombre: 'Sahasrara · Corona', hz: 963, color: '#a855f7', info: 'Coronilla · Consciencia', afirmacion: 'Estoy en unidad, calma profunda y conexión universal.' }
+    ];
+
+    let oscIzq = null, oscDer = null, gainNode = null, oscActivo = false;
+
+    function cambiarTab(tab, btnTab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active-tab'));
+      btnTab.classList.add('active-tab');
+      document.getElementById('tab-binaural').classList.toggle('hidden', tab !== 'binaural');
+      document.getElementById('tab-chakras').classList.toggle('hidden', tab !== 'chakras');
+    }
+
+    function toggleFrecuencia() {
+      const btn = document.getElementById('btn-osc');
+      if (!oscActivo) {
+        const ctx = obtenerAudioCtx();
+        oscIzq = ctx.createOscillator(); oscDer = ctx.createOscillator();
+        const merger = ctx.createChannelMerger(2); gainNode = ctx.createGain();
+        oscIzq.type = 'sine'; oscDer.type = 'sine';
+        gainNode.gain.setValueAtTime(0.0001, ctx.currentTime);
+        oscIzq.connect(merger, 0, 0); oscDer.connect(merger, 0, 1);
+        merger.connect(gainNode); gainNode.connect(ctx.destination);
+        oscIzq.start(); oscDer.start(); oscActivo = true;
+        actualizarFrecuencia(false);
+        btn.textContent = '⏸ Apagar'; btn.classList.add('active');
+      } else {
+        detenerAlineacionChakras();
+        gainNode.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.05);
+        setTimeout(() => { if (oscIzq) oscIzq.stop(); if (oscDer) oscDer.stop(); oscActivo = false; }, 150);
+        btn.textContent = '▶ Encender'; btn.classList.remove('active');
+      }
+    }
+
+    function limpiarEstilosPresets() {
+      document.querySelectorAll('.presets button').forEach(b => {
+        b.classList.remove('selected'); b.style.borderColor = ''; b.style.color = ''; b.style.background = '';
+      });
+    }
+
+    function actualizarFrecuencia(limpiarPreset) {
+      if (limpiarPreset) {
+        limpiarEstilosPresets();
+        document.getElementById('chakra-guide').classList.add('hidden');
+        detenerAlineacionChakras();
+      }
+      const base = parseFloat(document.getElementById('base-hz').value);
+      const bin = parseFloat(document.getElementById('bin-hz').value);
+      const vol = parseFloat(document.getElementById('osc-vol').value);
+      document.getElementById('base-hz-txt').textContent = base + ' Hz';
+      document.getElementById('bin-hz-txt').textContent = bin === 0 ? '0 Hz (Pura)' : `+${bin} Hz (${base + bin} Hz Der.)`;
+      document.getElementById('osc-vol-txt').textContent = vol + '%';
+      if (oscActivo && audioCtx) {
+        const now = audioCtx.currentTime;
+        oscIzq.frequency.setTargetAtTime(base, now, 0.04);
+        oscDer.frequency.setTargetAtTime(base + bin, now, 0.04);
+        gainNode.gain.setTargetAtTime(Math.pow(vol / 100, 2) * 0.4, now, 0.04);
+      }
+    }
+
+    function aplicarPreset(base, bin, btnElement) {
+      detenerAlineacionChakras();
+      document.getElementById('chakra-guide').classList.add('hidden');
+      document.getElementById('base-hz').value = base;
+      document.getElementById('bin-hz').value = bin;
+      limpiarEstilosPresets();
+      if (btnElement) btnElement.classList.add('selected');
+      actualizarFrecuencia(false);
+    }
+
+    function seleccionarChakra(index, btnElement, desdeAlineacion = false) {
+      if (!desdeAlineacion) detenerAlineacionChakras();
+      const chakra = CHAKRAS_DATA[index];
+      document.getElementById('base-hz').value = chakra.hz;
+      document.getElementById('bin-hz').value = 0;
+      limpiarEstilosPresets();
+      const targetBtn = btnElement || document.querySelector(`#chakra-buttons button[data-idx="${index}"]`);
+      if (targetBtn) {
+        targetBtn.classList.add('selected');
+        targetBtn.style.borderColor = chakra.color;
+        targetBtn.style.color = chakra.color;
+        targetBtn.style.background = chakra.color + '22';
+      }
+      const guide = document.getElementById('chakra-guide');
+      guide.classList.remove('hidden');
+      guide.style.borderLeftColor = chakra.color;
+      document.getElementById('chakra-title').textContent = `${chakra.nombre} (${chakra.hz} Hz)`;
+      document.getElementById('chakra-title').style.color = chakra.color;
+      document.getElementById('chakra-element').textContent = chakra.info;
+      document.getElementById('chakra-affirmation').textContent = chakra.afirmacion;
+      actualizarFrecuencia(false);
+    }
+
+    let alignInterval = null, alignActivo = false;
+    function actualizarTextoBotonAlineacion() {
+      if (alignActivo) return;
+      const totalMins = parseInt(document.getElementById('chakra-duration').value, 10) * 7;
+      document.getElementById('btn-align').textContent = `✨ Alinear Chakras (${totalMins} min)`;
+    }
+
+    function toggleAlineacionChakras() {
+      if (alignActivo) { detenerAlineacionChakras(); return; }
+      if (!oscActivo) toggleFrecuencia();
+      alignActivo = true;
+      const selectDuracion = document.getElementById('chakra-duration');
+      selectDuracion.disabled = true;
+      const btn = document.getElementById('btn-align');
+      const track = document.getElementById('align-progress-track');
+      const fill = document.getElementById('align-progress-fill');
+      btn.classList.add('running'); track.classList.remove('hidden');
+      const duracionPorChakra = parseInt(selectDuracion.value, 10) * 60;
+      const totalSegundos = duracionPorChakra * 7;
+      let transcurrido = 0, chakraActual = 0;
+      seleccionarChakra(0, null, true);
+      btn.textContent = '⏹ Detener (1/7 · Raíz)';
+      alignInterval = setInterval(() => {
+        transcurrido++;
+        fill.style.width = Math.min((transcurrido / totalSegundos) * 100, 100) + '%';
+        const nuevoChakra = Math.floor(transcurrido / duracionPorChakra);
+        if (nuevoChakra >= 7) {
+          detenerAlineacionChakras(); if (oscActivo) toggleFrecuencia();
+          alert('✨ Alineación de los 7 Chakras completada.'); return;
+        }
+        if (nuevoChakra !== chakraActual) {
+          chakraActual = nuevoChakra; seleccionarChakra(chakraActual, null, true);
+          const nombreCorto = CHAKRAS_DATA[chakraActual].nombre.split('·')[1].trim();
+          btn.textContent = `⏹ Detener (${chakraActual + 1}/7 · ${nombreCorto})`;
+        }
+      }, 1000);
+    }
+
+    function detenerAlineacionChakras() {
+      if (!alignActivo) return;
+      clearInterval(alignInterval); alignActivo = false;
+      document.getElementById('chakra-duration').disabled = false;
+      const btn = document.getElementById('btn-align');
+      btn.classList.remove('running'); actualizarTextoBotonAlineacion();
+      document.getElementById('align-progress-track').classList.add('hidden');
+      document.getElementById('align-progress-fill').style.width = '0%';
+    }
+
+    let ambActivo = false, ambNodes = [], ambGain = null;
+    function toggleAmbiente() {
+      const btn = document.getElementById('btn-amb');
+      if (!ambActivo) {
+        iniciarSonidoAmbiente(); ambActivo = true;
+        btn.textContent = '⏸ Pausar'; btn.classList.remove('secondary'); btn.classList.add('active');
+      } else {
+        detenerSonidoAmbiente(); ambActivo = false;
+        btn.textContent = '▶ Activar'; btn.classList.remove('active'); btn.classList.add('secondary');
+      }
+    }
+
+    function cambiarTipoAmbiente() { if (ambActivo) { detenerSonidoAmbiente(); iniciarSonidoAmbiente(); } }
+
+    function iniciarSonidoAmbiente() {
+      const ctx = obtenerAudioCtx();
+      const tipo = document.getElementById('amb-type').value;
+      const vol = parseFloat(document.getElementById('amb-vol').value) / 100;
+      ambGain = ctx.createGain();
+      ambGain.gain.setValueAtTime(0.001, ctx.currentTime);
+      ambGain.gain.setTargetAtTime(vol * 0.5, ctx.currentTime, 0.2);
+      ambGain.connect(ctx.destination);
+      if (tipo === 'rain' || tipo === 'pink') {
+        const bufferSize = ctx.sampleRate * 4;
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        let b0=0, b1=0, b2=0, b3=0, b4=0, b5=0, b6=0;
+        for (let i = 0; i < bufferSize; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.99886*b0 + w*0.0555179; b1 = 0.99332*b1 + w*0.0750759;
+          b2 = 0.96900*b2 + w*0.1538520; b3 = 0.86650*b3 + w*0.3104856;
+          b4 = 0.55000*b4 + w*0.5329522; b5 = -0.7616*b5 - w*0.0168980;
+          output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w*0.5362) * 0.05;
+          b6 = w * 0.115926;
+        }
+        const src = ctx.createBufferSource(); src.buffer = noiseBuffer; src.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = tipo === 'rain' ? 'bandpass' : 'lowpass';
+        filter.frequency.value = tipo === 'rain' ? 1100 : 550;
+        if (tipo === 'rain') filter.Q.value = 0.7;
+        src.connect(filter); filter.connect(ambGain); src.start();
+        ambNodes.push(src);
+      } else if (tipo === 'bowl') {
+        [216, 432, 648.5, 1188].forEach((freq, idx) => {
+          const pesos = [0.4, 0.35, 0.15, 0.1];
+          const osc = ctx.createOscillator(), oscG = ctx.createGain();
+          const lfo = ctx.createOscillator(), lfoG = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.value = freq; oscG.gain.value = pesos[idx] * 0.3;
+          lfo.frequency.value = 0.15 + idx * 0.05; lfoG.gain.value = pesos[idx] * 0.12;
+          lfo.connect(lfoG); lfoG.connect(oscG.gain); osc.connect(oscG); oscG.connect(ambGain);
+          osc.start(); lfo.start(); ambNodes.push(osc, lfo);
+        });
+      }
+    }
+
+    function detenerSonidoAmbiente() {
+      if (ambGain && audioCtx) ambGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+      const nodos = [...ambNodes]; ambNodes = [];
+      setTimeout(() => nodos.forEach(n => { try { n.stop(); } catch (e) {} }), 200);
+    }
+
+    function cambiarVolumenAmbiente(val) {
+      document.getElementById('amb-vol-txt').textContent = val + '%';
+      if (ambActivo && ambGain && audioCtx) ambGain.gain.setTargetAtTime((Number(val) / 100) * 0.5, audioCtx.currentTime, 0.05);
+    }
+
+    let currentObjectUrl = null;
+    const subAudio = document.getElementById('sub-audio'); subAudio.volume = 0.2;
+    function cargarAudioLocal(event) {
+      const file = event.target.files[0]; if (!file) return;
+      if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+      currentObjectUrl = URL.createObjectURL(file);
+      subAudio.src = currentObjectUrl;
+      document.getElementById('file-name').textContent = file.name;
+      subAudio.play().then(() => {
+        const btn = document.getElementById('btn-sub');
+        btn.textContent = '⏸ Pausar'; btn.classList.remove('secondary'); btn.classList.add('active');
+      }).catch(() => {});
+    }
+
+    function toggleSubliminal() {
+      const btn = document.getElementById('btn-sub');
+      if (!subAudio.src) { alert('Primero selecciona un archivo de audio.'); return; }
+      if (subAudio.paused) {
+        subAudio.play(); btn.textContent = '⏸ Pausar'; btn.classList.remove('secondary'); btn.classList.add('active');
+      } else {
+        subAudio.pause(); btn.textContent = '▶ Play'; btn.classList.remove('active'); btn.classList.add('secondary');
+      }
+    }
+
+    function cambiarVolumenSub(val) {
+      document.getElementById('sub-vol-txt').textContent = val + '%';
+      subAudio.volume = Number(val) / 100;
+    }
+
+    let timerInterval = null;
+    function iniciarTemporizador(minutos) {
+      clearInterval(timerInterval);
+      const display = document.getElementById('timer-display');
+      let seg = Number(minutos) * 60;
+      if (seg <= 0) { display.textContent = ''; return; }
+      const actualizar = () => {
+        const m = Math.floor(seg / 60), s = seg % 60;
+        display.textContent = `${m}:${s < 10 ? '0' : ''}${s}`;
+      };
+      actualizar();
+      timerInterval = setInterval(() => {
+        seg--;
+        if (seg <= 0) { clearInterval(timerInterval); display.textContent = 'Finalizado'; detenerTodo(); }
+        else actualizar();
+      }, 1000);
+    }
+
+    function detenerTodo() {
+      if (ytListo && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+      if (oscActivo) toggleFrecuencia();
+      if (ambActivo) toggleAmbiente();
+      if (!subAudio.paused) toggleSubliminal();
+    }
+  </script>
+</body>
+</html>
