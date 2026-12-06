@@ -54,7 +54,6 @@
       font-weight: 700;
     }
 
-    /* Temporizador */
     .timer-box {
       display: flex;
       align-items: center;
@@ -87,7 +86,6 @@
       font-weight: 600;
     }
 
-    /* Tarjetas */
     .card {
       background: var(--card);
       border: 1px solid var(--card-border);
@@ -166,7 +164,6 @@
       color: var(--text);
     }
 
-    /* Pestañas de Presets */
     .tabs {
       display: flex;
       background: var(--input-bg);
@@ -191,7 +188,6 @@
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
     }
 
-    /* Presets */
     .presets {
       display: flex;
       flex-wrap: wrap;
@@ -224,7 +220,6 @@
       flex-shrink: 0;
     }
 
-    /* Tarjeta Guía de Chakra */
     .chakra-guide {
       background: var(--input-bg);
       border: 1px solid var(--card-border);
@@ -251,7 +246,6 @@
       margin: 0;
     }
 
-    /* Botón y Barra de Alineación Secuencial */
     .align-box {
       display: flex;
       flex-direction: column;
@@ -288,7 +282,6 @@
       transition: width 0.5s linear;
     }
 
-    /* Sliders personalizados */
     .slider-group {
       display: flex;
       flex-direction: column;
@@ -335,7 +328,6 @@
       transform: scale(1.15);
     }
 
-    /* Video Box */
     .video-box {
       position: relative;
       width: 100%;
@@ -351,7 +343,6 @@
       height: 100%;
     }
 
-    /* File Input Estilizado */
     .file-upload {
       display: flex;
       align-items: center;
@@ -416,7 +407,6 @@
     </div>
   </header>
 
-  <!-- CANAL 1: YOUTUBE -->
   <div class="card">
     <h2>1. Música de YouTube</h2>
     <div class="row">
@@ -435,7 +425,15 @@
     </div>
   </div>
 
-  <!-- CANAL 2: FRECUENCIAS, BINAURALES Y 7 CHAKRAS -->
   <div class="card">
     <h2>
       <span>2. Frecuencias / Chakras</span>
+      <button id="btn-osc" onclick="toggleFrecuencia()">▶ Encender</button>
+    </h2>
+
+    <div class="tabs">
+      <button class="tab-btn active-tab" onclick="cambiarTab('binaural', this)">Ondas Binaurales</button>
+      <button class="tab-btn" onclick="cambiarTab('chakras', this)">7 Chakras</button>
+    </div>
+
+    <div class="presets" id="tab-binaural">
