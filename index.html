@@ -3,260 +3,439 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>Mezclador Zen: Música + Frecuencias</title>
+  <meta name="theme-color" content="#0b1120" />
+  <title>Mezclador Zen: Frecuencias, Chakras y Ambiente</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
+      --bg: #0b1120;
+      --card: #151e32;
+      --card-border: #26334d;
+      --input-bg: #0b1120;
       --accent: #38bdf8;
-      --accent2: #a855f7;
+      --accent-glow: rgba(56, 189, 248, 0.25);
+      --active: #10b981;
+      --active-text: #022c22;
       --text: #f8fafc;
       --muted: #94a3b8;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
     body {
-      margin: 0; padding: 16px; background: var(--bg); color: var(--text);
-      display: flex; flex-direction: column; gap: 16px; max-width: 520px; margin-inline: auto;
+      margin: 0;
+      padding: 20px 16px 36px;
+      background: radial-gradient(circle at top, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 520px;
+      margin-inline: auto;
+      min-height: 100vh;
     }
-    h1 { font-size: 1.25rem; text-align: center; margin: 4px 0; color: var(--accent); }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      margin: 0;
+      background: linear-gradient(90deg, #38bdf8, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 700;
+    }
+
+    /* Temporizador */
+    .timer-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      padding: 6px 10px;
+      border-radius: 99px;
+      font-size: 0.8rem;
+    }
+
+    .timer-box select {
+      background: transparent;
+      border: none;
+      color: var(--accent);
+      font-weight: 600;
+      padding: 0;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .timer-box select option {
+      background: var(--card);
+      color: var(--text);
+    }
+
+    #timer-display {
+      font-variant-numeric: tabular-nums;
+      color: var(--active);
+      font-weight: 600;
+    }
+
+    /* Tarjetas */
     .card {
-      background: var(--card); border-radius: 16px; padding: 16px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; flex-direction: column; gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-    .card h2 { margin: 0; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
-    .row { display: flex; gap: 8px; }
-    input[type="text"], select {
-      flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #334155;
-      background: #0f172a; color: var(--text); font-size: 0.9rem;
+
+    .card h2 {
+      margin: 0;
+      font-size: 0.98rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #e2e8f0;
     }
+
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"], select.styled-select {
+      flex: 1;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus, select.styled-select:focus {
+      border-color: var(--accent);
+    }
+
+    select.styled-select:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
     button {
-      padding: 10px 14px; border: none; border-radius: 10px; font-weight: 600;
-      background: var(--accent); color: #0f172a; cursor: pointer; font-size: 0.9rem;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 12px;
+      font-weight: 600;
+      background: var(--accent);
+      color: #082f49;
+      cursor: pointer;
+      font-size: 0.88rem;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
-    button.active { background: #22c55e; color: #052e16; }
-    button.secondary { background: #334155; color: var(--text); }
-    .slider-group { display: flex; flex-direction: column; gap: 4px; }
-    .slider-label { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
-    input[type="range"] { width: 100%; accent-color: var(--accent); height: 6px; }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.active {
+      background: var(--active);
+      color: var(--active-text);
+      box-shadow: 0 0 15px rgba(16, 185, 129, 0.35);
+    }
+
+    button.secondary {
+      background: #26334d;
+      color: var(--text);
+    }
+
+    /* Pestañas de Presets */
+    .tabs {
+      display: flex;
+      background: var(--input-bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      gap: 4px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 7px 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    .tab-btn.active-tab {
+      background: #202d47;
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Presets */
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .presets button {
+      font-size: 0.78rem;
+      padding: 7px 11px;
+      background: #202d47;
+      color: #cbd5e1;
+      border: 1px solid transparent;
+    }
+
+    .presets button.selected {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* Tarjeta Guía de Chakra */
+    .chakra-guide {
+      background: var(--input-bg);
+      border: 1px solid var(--card-border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.3s ease;
+    }
+
+    .chakra-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .chakra-affirmation {
+      font-size: 0.86rem;
+      font-style: italic;
+      color: #f1f5f9;
+      margin: 0;
+    }
+
+    /* Botón y Barra de Alineación Secuencial */
+    .align-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn-align {
+      flex: 1;
+      background: linear-gradient(90deg, rgba(56,189,248,0.15), rgba(168,85,247,0.15));
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      font-size: 0.82rem;
+      padding: 9px 12px;
+    }
+
+    .btn-align.running {
+      background: linear-gradient(90deg, #38bdf8, #a855f7);
+      color: #090d16;
+      border-color: transparent;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background: var(--input-bg);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ef4444, #eab308, #22c55e, #38bdf8, #a855f7);
+      transition: width 0.5s linear;
+    }
+
+    /* Sliders personalizados */
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .slider-label span:last-child {
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #26334d;
+      border-radius: 99px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 3px solid #fff;
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--accent-glow);
+      transition: transform 0.15s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Video Box */
     .video-box {
-      position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000;
-      border-radius: 12px; overflow: hidden;
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #070b14;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--card-border);
     }
-    #yt-player { width: 100%; height: 100%; }
-    .presets { display: flex; flex-wrap: wrap; gap: 6px; }
-    .presets button { font-size: 0.78rem; padding: 6px 10px; background: #334155; color: var(--text); }
-    .note { font-size: 0.78rem; color: var(--muted); line-height: 1.4; text-align: center; }
+
+    #yt-player {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* File Input Estilizado */
+    .file-upload {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--input-bg);
+      border: 1px dashed #334155;
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+
+    .file-upload:hover {
+      border-color: var(--accent);
+    }
+
+    .file-upload input[type="file"] {
+      display: none;
+    }
+
+    .file-btn {
+      background: #26334d;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    #file-name {
+      font-size: 0.82rem;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.5;
+      text-align: center;
+      margin: 4px 8px;
+    }
   </style>
 </head>
 <body>
 
-  <h1>🎧 Mezclador de Frecuencias</h1>
+  <header>
+    <h1>🎧 Mezclador Zen</h1>
+    <div class="timer-box">
+      <span>⏱️</span>
+      <select id="sleep-timer" onchange="iniciarTemporizador(this.value)">
+        <option value="0">Sin límite</option>
+        <option value="15">15 min</option>
+        <option value="30">30 min</option>
+        <option value="45">45 min</option>
+        <option value="60">60 min</option>
+      </select>
+      <span id="timer-display"></span>
+    </div>
+  </header>
 
   <!-- CANAL 1: YOUTUBE -->
   <div class="card">
     <h2>1. Música de YouTube</h2>
     <div class="row">
-      <input type="text" id="yt-url" placeholder="Pega aquí el enlace de YouTube..." />
+      <input type="text" id="yt-url" placeholder="Pega aquí el enlace de YouTube..." onkeypress="if(event.key==='Enter') cargarYoutube()" />
       <button onclick="cargarYoutube()">Cargar</button>
     </div>
     <div class="video-box">
       <div id="yt-player"></div>
     </div>
     <div class="slider-group">
-      <div class="slider-label"><span>Volumen Música</span><span id="yt-vol-txt">80%</span></div>
+      <div class="slider-label">
+        <span>Volumen Música</span>
+        <span id="yt-vol-txt">80%</span>
+      </div>
       <input type="range" id="yt-vol" min="0" max="100" value="80" oninput="cambiarVolumenYT(this.value)" />
     </div>
   </div>
 
-  <!-- CANAL 2: FRECUENCIAS Y ONDAS BINAURALES -->
+  <!-- CANAL 2: FRECUENCIAS, BINAURALES Y 7 CHAKRAS -->
   <div class="card">
     <h2>
-      <span>2. Frecuencias / Binaurales</span>
-      <button id="btn-osc" onclick="toggleFrecuencia()">▶ Encender</button>
-    </h2>
-
-    <div class="presets">
-      <button onclick="aplicarPreset(432, 0)">432 Hz (Armonía)</button>
-      <button onclick="aplicarPreset(528, 0)">528 Hz (Reparación)</button>
-      <button onclick="aplicarPreset(200, 4)">Theta 4 Hz (Meditación)</button>
-      <button onclick="aplicarPreset(200, 10)">Alpha 10 Hz (Calma/Foco)</button>
-      <button onclick="aplicarPreset(150, 2)">Delta 2 Hz (Sueño)</button>
-    </div>
-
-    <div class="slider-group">
-      <div class="slider-label"><span>Frecuencia Base (Oído Izq.)</span><span id="base-hz-txt">432 Hz</span></div>
-      <input type="range" id="base-hz" min="60" max="963" step="1" value="432" oninput="actualizarFrecuencia()" />
-    </div>
-
-    <div class="slider-group">
-      <div class="slider-label"><span>Diferencia Binaural (Oído Der. +Hz)</span><span id="bin-hz-txt">0 Hz (Pura)</span></div>
-      <input type="range" id="bin-hz" min="0" max="40" step="0.5" value="0" oninput="actualizarFrecuencia()" />
-    </div>
-
-    <div class="slider-group">
-      <div class="slider-label"><span>Volumen Frecuencia</span><span id="osc-vol-txt">15%</span></div>
-      <input type="range" id="osc-vol" min="0" max="100" value="15" oninput="actualizarFrecuencia()" />
-    </div>
-  </div>
-
-  <!-- CANAL 3: SUBLIMINALES / CÓDIGOS SAGRADOS -->
-  <div class="card">
-    <h2>
-      <span>3. Subliminales / Códigos (Bucle)</span>
-      <button id="btn-sub" class="secondary" onclick="toggleSubliminal()">▶ Play</button>
-    </h2>
-    <input type="file" id="sub-file" accept="audio/*" onchange="cargarAudioLocal(event)" />
-    <audio id="sub-audio" loop></audio>
-    <div class="slider-group">
-      <div class="slider-label"><span>Volumen Subliminal</span><span id="sub-vol-txt">20%</span></div>
-      <input type="range" id="sub-vol" min="0" max="100" value="20" oninput="cambiarVolumenSub(this.value)" />
-    </div>
-  </div>
-
-  <p class="note">
-    💡 Consejo: Para ondas binaurales usa auriculares. Mantén la pantalla encendida (puedes bajar el brillo al mínimo) para que YouTube no se pause.
-  </p>
-
-  <!-- API OFICIAL DE YOUTUBE -->
-  <script src="https://youtube.com"></script>
-  <script>
-    // --- 1. LÓGICA DE YOUTUBE ---
-    let ytPlayer = null;
-    let ytListo = false;
-
-    function onYouTubeIframeAPIReady() {
-      ytPlayer = new YT.Player('yt-player', {
-        height: '100%',
-        width: '100%',
-        videoId: 'jfKfPfyJRdk', // Música lofi de ejemplo inicial
-        playerVars: { 'playsinline': 1, 'rel': 0 },
-        events: {
-          'onReady': () => {
-            ytListo = true;
-            ytPlayer.setVolume(80);
-          }
-        }
-      });
-    }
-
-    function extraerIdYoutube(url) {
-      const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
-      const match = url.match(regExp);
-      return match ? match[1] : null;
-    }
-
-    function cargarYoutube() {
-      const url = document.getElementById('yt-url').value.trim();
-      const id = extraerIdYoutube(url);
-      if (id && ytListo) {
-        ytPlayer.loadVideoById(id);
-      } else {
-        alert('Por favor pega un enlace válido de YouTube.');
-      }
-    }
-
-    function cambiarVolumenYT(val) {
-      document.getElementById('yt-vol-txt').textContent = val + '%';
-      if (ytListo) ytPlayer.setVolume(Number(val));
-    }
-
-    // --- 2. GENERADOR DE FRECUENCIAS (WEB AUDIO API) ---
-    let audioCtx = null;
-    let oscIzq = null;
-    let oscDer = null;
-    let gainNode = null;
-    let oscActivo = false;
-
-    function toggleFrecuencia() {
-      const btn = document.getElementById('btn-osc');
-      if (!oscActivo) {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-
-        oscIzq = audioCtx.createOscillator();
-        oscDer = audioCtx.createOscillator();
-        const merger = audioCtx.createChannelMerger(2);
-        gainNode = audioCtx.createGain();
-
-        oscIzq.type = 'sine';
-        oscDer.type = 'sine';
-
-        oscIzq.connect(merger, 0, 0); // Canal izquierdo
-        oscDer.connect(merger, 0, 1); // Canal derecho
-        merger.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
-
-        actualizarFrecuencia();
-        oscIzq.start();
-        oscDer.start();
-
-        oscActivo = true;
-        btn.textContent = '⏸ Apagar';
-        btn.classList.add('active');
-      } else {
-        oscIzq.stop();
-        oscDer.stop();
-        oscActivo = false;
-        btn.textContent = '▶ Encender';
-        btn.classList.remove('active');
-      }
-    }
-
-    function actualizarFrecuencia() {
-      const base = parseFloat(document.getElementById('base-hz').value);
-      const bin = parseFloat(document.getElementById('bin-hz').value);
-      const vol = parseFloat(document.getElementById('osc-vol').value);
-
-      document.getElementById('base-hz-txt').textContent = base + ' Hz';
-      document.getElementById('bin-hz-txt').textContent = bin === 0 ? '0 Hz (Pura)' : `+${bin} Hz (${base + bin} Hz Der.)`;
-      document.getElementById('osc-vol-txt').textContent = vol + '%';
-
-      if (oscActivo && oscIzq && oscDer && gainNode) {
-        oscIzq.frequency.setValueAtTime(base, audioCtx.currentTime);
-        oscDer.frequency.setValueAtTime(base + bin, audioCtx.currentTime);
-        // Curva suave para que el oído no se sature
-        gainNode.gain.setValueAtTime(Math.pow(vol / 100, 2) * 0.4, audioCtx.currentTime);
-      }
-    }
-
-    function aplicarPreset(base, bin) {
-      document.getElementById('base-hz').value = base;
-      document.getElementById('bin-hz').value = bin;
-      actualizarFrecuencia();
-      if (!oscActivo) toggleFrecuencia();
-    }
-
-    // --- 3. REPRODUCTOR SUBLIMINAL / CÓDIGOS SAGRADOS ---
-    const subAudio = document.getElementById('sub-audio');
-
-    function cargarAudioLocal(event) {
-      const file = event.target.files[0];
-      if (file) {
-        subAudio.src = URL.createObjectURL(file);
-        subAudio.volume = document.getElementById('sub-vol').value / 100;
-        subAudio.play();
-        const btn = document.getElementById('btn-sub');
-        btn.textContent = '⏸ Pausar';
-        btn.classList.add('active');
-      }
-    }
-
-    function toggleSubliminal() {
-      if (!subAudio.src) {
-        alert('Primero selecciona un archivo de audio desde tu celular.');
-        return;
-      }
-      const btn = document.getElementById('btn-sub');
-      if (subAudio.paused) {
-        subAudio.play();
-        btn.textContent = '⏸ Pausar';
-        btn.classList.add('active');
-      } else {
-        subAudio.pause();
-        btn.textContent = '▶ Play';
-        btn.classList.remove('active');
-      }
-    }
-
-    function cambiarVolumenSub(val) {
+      <span>2. Frecuencias / Chakras</span>
