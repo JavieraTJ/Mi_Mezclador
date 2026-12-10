@@ -429,7 +429,7 @@
 
     let ambActivo = false, ambNodes = [], ambTimers = [], ambGain = null;
 
-    function crearBufferRuido(ctx, segundos = 4) {
+    function crearBufferRuido(ctx, segundos = 8) {
       const length = Math.floor(ctx.sampleRate * segundos);
       const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -439,40 +439,103 @@
       return buffer;
     }
 
-    function dispararGolpeGong(ctx, destino) {
-      const now = ctx.currentTime;
-      const parciales = [
-        { f: 65.41, amp: 0.42, dec: 8.5, type: 'sine' },
-        { f: 98.00, amp: 0.24, dec: 7.0, type: 'triangle' },
-        { f: 130.81, amp: 0.16, dec: 5.5, type: 'sine' },
-        { f: 196.00, amp: 0.10, dec: 4.2, type: 'sine' },
-        { f: 277.18, amp: 0.06, dec: 2.8, type: 'sine' }
-      ];
-      parciales.forEach((p, i) => {
+    function crearBufferRosa(ctx, segundos = 8) {
+      const length = Math.floor(ctx.sampleRate * segundos);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const out = buffer.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < length; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + w * 0.0555179;
+        b1 = 0.99332 * b1 + w * 0.0750759;
+        b2 = 0.96900 * b2 + w * 0.1538520;
+        b3 = 0.86650 * b3 + w * 0.3104856;
+        b4 = 0.55000 * b4 + w * 0.5329522;
+        b5 = -0.7616 * b5 - w * 0.0168980;
+        out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.045;
+        b6 = w * 0.115926;
+      }
+      return buffer;
+    }
+
+    // Gong profundo: colchón grave continuo + golpes suaves y expansivos bien audibles
+    function iniciarGongAmbiente(ctx, destino) {
+      const padGain = ctx.createGain();
+      padGain.gain.setValueAtTime(0.001, ctx.currentTime);
+      padGain.gain.setTargetAtTime(0.35, ctx.currentTime, 0.8);
+      padGain.connect(destino);
+
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.setValueAtTime(340, ctx.currentTime);
+      lowpass.connect(padGain);
+
+      [73.42, 110.0, 146.83].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
-        const mod = ctx.createOscillator();
-        const modG = ctx.createGain();
-        osc.type = p.type;
-        osc.frequency.setValueAtTime(p.f * 0.985, now);
-        osc.frequency.exponentialRampToValueAtTime(p.f, now + 0.65);
+        const lfo = ctx.createOscillator();
+        const lfoG = ctx.createGain();
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.value = freq;
+        g.gain.value = [0.50, 0.30, 0.18][idx];
 
-        mod.frequency.value = 0.22 + i * 0.08;
-        modG.gain.value = p.f * 0.012;
-        mod.connect(modG);
-        modG.connect(osc.frequency);
-
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(p.amp, now + 0.45);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + p.dec);
+        lfo.frequency.value = 0.09 + idx * 0.04;
+        lfoG.gain.value = 0.08;
+        lfo.connect(lfoG);
+        lfoG.connect(g.gain);
 
         osc.connect(g);
-        g.connect(destino);
-        osc.start(now);
-        mod.start(now);
-        osc.stop(now + p.dec + 0.15);
-        mod.stop(now + p.dec + 0.15);
+        g.connect(lowpass);
+        osc.start();
+        lfo.start();
+        ambNodes.push(osc, lfo);
       });
+
+      const golpeGong = () => {
+        if (!ambActivo || !ambGain || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const bus = audioCtx.createGain();
+        bus.gain.setValueAtTime(0.9, now);
+        bus.connect(destino);
+
+        const parciales = [
+          { f: 73.42, amp: 0.58, dec: 11.0, type: 'sine' },
+          { f: 110.00, amp: 0.38, dec: 9.5, type: 'triangle' },
+          { f: 146.83, amp: 0.26, dec: 7.5, type: 'sine' },
+          { f: 220.00, amp: 0.16, dec: 5.5, type: 'sine' },
+          { f: 311.13, amp: 0.09, dec: 3.6, type: 'sine' }
+        ];
+        parciales.forEach((p, i) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          const mod = audioCtx.createOscillator();
+          const modG = audioCtx.createGain();
+
+          osc.type = p.type;
+          osc.frequency.setValueAtTime(p.f * 0.982, now);
+          osc.frequency.exponentialRampToValueAtTime(p.f, now + 0.9);
+
+          mod.frequency.value = 0.16 + i * 0.06;
+          modG.gain.value = p.f * 0.015;
+          mod.connect(modG);
+          modG.connect(osc.frequency);
+
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(p.amp, now + 0.55);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + p.dec);
+
+          osc.connect(g);
+          g.connect(bus);
+          osc.start(now);
+          mod.start(now);
+          osc.stop(now + p.dec + 0.2);
+          mod.stop(now + p.dec + 0.2);
+        });
+      };
+
+      golpeGong();
+      const timerId = setInterval(golpeGong, 11000);
+      ambTimers.push(timerId);
     }
 
     function dispararCampanaArmonica(ctx, destino) {
@@ -489,93 +552,185 @@
       [1, 2.0, 2.756, 4.07].forEach((ratio, idx) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
-        const dur = (3.4 / (idx * 0.7 + 1));
+        const dur = 3.8 / (idx * 0.65 + 1);
         osc.type = 'sine';
         osc.frequency.setValueAtTime(base * ratio, now);
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.16 / (idx + 1), now + 0.012);
+        g.gain.linearRampToValueAtTime(0.18 / (idx + 1), now + 0.015);
         g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
         osc.connect(g);
         g.connect(salida);
         osc.start(now);
-        osc.stop(now + dur + 0.05);
+        osc.stop(now + dur + 0.08);
       });
     }
 
+    // Palo de agua fluido y prolongado: base suave + capas de semillas lentas y solapadas
     function iniciarPaloDeAgua(ctx, destino) {
-      const src = ctx.createBufferSource();
-      src.buffer = crearBufferRuido(ctx, 5);
-      src.loop = true;
+      const now = ctx.currentTime;
+      const masterRainstick = ctx.createGain();
+      masterRainstick.gain.setValueAtTime(0.001, now);
+      masterRainstick.gain.setTargetAtTime(0.68, now, 0.7);
+      masterRainstick.connect(destino);
 
-      const bandpass = ctx.createBiquadFilter();
-      bandpass.type = 'bandpass';
-      bandpass.frequency.setValueAtTime(1600, ctx.currentTime);
-      bandpass.Q.value = 3.2;
+      const baseSrc = ctx.createBufferSource();
+      baseSrc.buffer = crearBufferRosa(ctx, 10);
+      baseSrc.loop = true;
+      const baseFilter = ctx.createBiquadFilter();
+      baseFilter.type = 'bandpass';
+      baseFilter.frequency.setValueAtTime(1450, now);
+      baseFilter.Q.value = 1.3;
+      const baseGain = ctx.createGain();
+      baseGain.gain.setValueAtTime(0.30, now);
+      baseSrc.connect(baseFilter);
+      baseFilter.connect(baseGain);
+      baseGain.connect(masterRainstick);
+      baseSrc.start();
+      ambNodes.push(baseSrc);
 
-      const envGain = ctx.createGain();
-      envGain.gain.setValueAtTime(0.001, ctx.currentTime);
+      const lanzarCascada = () => {
+        if (!ambActivo || !ambGain || !audioCtx) return;
+        const t0 = audioCtx.currentTime;
+        const dur = 6.5 + Math.random() * 3.5;
 
-      const lfoFreq = ctx.createOscillator();
-      const lfoFreqGain = ctx.createGain();
-      lfoFreq.frequency.value = 0.28;
-      lfoFreqGain.gain.value = 950;
-      lfoFreq.connect(lfoFreqGain);
-      lfoFreqGain.connect(bandpass.frequency);
+        const src = audioCtx.createBufferSource();
+        src.buffer = crearBufferRuido(audioCtx, 10);
+        src.loop = true;
 
-      const lfoAmp = ctx.createOscillator();
-      const lfoAmpGain = ctx.createGain();
-      lfoAmp.frequency.value = 0.35;
-      lfoAmpGain.gain.value = 0.22;
-      lfoAmp.connect(lfoAmpGain);
-      lfoAmpGain.connect(envGain.gain);
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 2.1;
+        bp.frequency.setValueAtTime(2400 + Math.random() * 800, t0);
+        bp.frequency.exponentialRampToValueAtTime(1150 + Math.random() * 350, t0 + dur * 0.65);
+        bp.frequency.exponentialRampToValueAtTime(1750, t0 + dur);
 
-      src.connect(bandpass);
-      bandpass.connect(envGain);
-      envGain.connect(destino);
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.38, t0 + 1.4);
+        g.gain.setValueAtTime(0.32, t0 + dur * 0.6);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
-      src.start();
-      lfoFreq.start();
-      lfoAmp.start();
-      ambNodes.push(src, lfoFreq, lfoAmp);
+        const pan = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+        if (pan) {
+          pan.pan.setValueAtTime((Math.random() * 2 - 1) * 0.5, t0);
+          pan.pan.linearRampToValueAtTime((Math.random() * 2 - 1) * 0.5, t0 + dur);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(pan);
+          pan.connect(masterRainstick);
+        } else {
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(masterRainstick);
+        }
+
+        src.start(t0);
+        src.stop(t0 + dur + 0.15);
+      };
+
+      lanzarCascada();
+      const t1 = setTimeout(lanzarCascada, 2800);
+      const t2 = setInterval(lanzarCascada, 5500);
+      ambTimers.push(t1, t2);
     }
 
-    function dispararNotaHandpan(ctx, destino) {
-      // Escala D Kurd / Armónica relajante (Hz)
-      const escala = [146.83, 220.00, 246.94, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
-      const freq = escala[Math.floor(Math.random() * escala.length)];
+    // Handpan armónico y fluido: drone armónico de fondo + frases melódicas en D Kurd con sustain largo
+    function iniciarHandpanAmbiente(ctx, destino) {
       const now = ctx.currentTime;
+      const panBus = ctx.createGain();
+      panBus.gain.setValueAtTime(0.001, now);
+      panBus.gain.setTargetAtTime(0.75, now, 0.6);
+      panBus.connect(destino);
 
-      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      if (pan) {
-        pan.pan.value = (Math.random() * 2 - 1) * 0.6;
-        pan.connect(destino);
-      }
-      const salida = pan || destino;
-
-      // Fundamental + octava + quinta armónica típica del handpan
-      const armonicos = [
-        { mult: 1, amp: 0.28, dec: 3.6, type: 'sine' },
-        { mult: 2, amp: 0.14, dec: 2.4, type: 'sine' },
-        { mult: 2.99, amp: 0.06, dec: 1.5, type: 'triangle' }
-      ];
-
-      armonicos.forEach((h) => {
+      [146.83, 220.00].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
-        osc.type = h.type;
-        // Pequeño pitch-bend inicial del golpe metálico
-        osc.frequency.setValueAtTime(freq * h.mult * 1.015, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * h.mult, now + 0.05);
+        const lfo = ctx.createOscillator();
+        const lfoG = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        g.gain.value = idx === 0 ? 0.08 : 0.05;
 
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(h.amp, now + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + h.dec);
+        lfo.frequency.value = 0.12 + idx * 0.05;
+        lfoG.gain.value = 0.025;
+        lfo.connect(lfoG);
+        lfoG.connect(g.gain);
 
         osc.connect(g);
-        g.connect(salida);
-        osc.start(now);
-        osc.stop(now + h.dec + 0.08);
+        g.connect(panBus);
+        osc.start();
+        lfo.start();
+        ambNodes.push(osc, lfo);
       });
+
+      const escala = [146.83, 220.00, 233.08, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00];
+      const frases = [
+        [0, 4, 6, 4, 2, 1],
+        [4, 5, 6, 8, 6, 4],
+        [1, 3, 4, 6, 5, 3],
+        [6, 4, 3, 1, 0, 4]
+      ];
+      let idxFrase = 0;
+      let idxNota = 0;
+
+      const tocarNotaHandpan = (notaIdx, duracionBase = 5.4, vel = 0.24) => {
+        if (!ambActivo || !ambGain || !audioCtx) return;
+        const t0 = audioCtx.currentTime;
+        const freq = escala[notaIdx % escala.length];
+
+        const pan = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+        if (pan) {
+          const posicion = ((notaIdx % 5) - 2) * 0.28;
+          pan.pan.setValueAtTime(posicion, t0);
+          pan.connect(panBus);
+        }
+        const salida = pan || panBus;
+
+        const parciales = [
+          { mult: 1.0, amp: vel, dec: duracionBase, type: 'sine' },
+          { mult: 2.0, amp: vel * 0.45, dec: duracionBase * 0.72, type: 'sine' },
+          { mult: 2.998, amp: vel * 0.14, dec: duracionBase * 0.42, type: 'sine' }
+        ];
+
+        parciales.forEach((p) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = p.type;
+          osc.frequency.setValueAtTime(freq * p.mult * 1.008, t0);
+          osc.frequency.exponentialRampToValueAtTime(freq * p.mult, t0 + 0.09);
+
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(p.amp, t0 + 0.06);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + p.dec);
+
+          osc.connect(g);
+          g.connect(salida);
+          osc.start(t0);
+          osc.stop(t0 + p.dec + 0.15);
+        });
+      };
+
+      const pasoMelodico = () => {
+        if (!ambActivo || !ambGain || !audioCtx) return;
+        const fraseActual = frases[idxFrase % frases.length];
+        const notaActual = fraseActual[idxNota % fraseActual.length];
+        tocarNotaHandpan(notaActual, 5.6, 0.23);
+
+        if (idxNota === 1 || idxNota === 4) {
+          const armonia = (notaActual + 2) < escala.length ? notaActual + 2 : notaActual - 2;
+          setTimeout(() => tocarNotaHandpan(Math.max(0, armonia), 6.2, 0.12), 280);
+        }
+
+        idxNota++;
+        if (idxNota >= fraseActual.length) {
+          idxNota = 0;
+          idxFrase++;
+        }
+      };
+
+      pasoMelodico();
+      const intervalo = setInterval(pasoMelodico, 1750);
+      ambTimers.push(intervalo);
     }
 
     function toggleAmbiente() {
@@ -597,7 +752,8 @@
       const vol = parseFloat(document.getElementById('amb-vol').value) / 100;
       ambGain = ctx.createGain();
       ambGain.gain.setValueAtTime(0.001, ctx.currentTime);
-      ambGain.gain.setTargetAtTime(vol * 0.5, ctx.currentTime, 0.2);
+      const gananciaEscala = tipo === 'gong' ? 0.72 : (tipo === 'handpan' ? 0.62 : 0.55);
+      ambGain.gain.setTargetAtTime(vol * gananciaEscala, ctx.currentTime, 0.25);
       ambGain.connect(ctx.destination);
 
       if (tipo === 'rain' || tipo === 'pink') {
@@ -631,11 +787,7 @@
           osc.start(); lfo.start(); ambNodes.push(osc, lfo);
         });
       } else if (tipo === 'gong') {
-        dispararGolpeGong(ctx, ambGain);
-        const id = setInterval(() => {
-          if (ambActivo && ambGain && audioCtx) dispararGolpeGong(audioCtx, ambGain);
-        }, 9000);
-        ambTimers.push(id);
+        iniciarGongAmbiente(ctx, ambGain);
       } else if (tipo === 'chimes') {
         dispararCampanaArmonica(ctx, ambGain);
         const id = setInterval(() => {
@@ -646,26 +798,28 @@
       } else if (tipo === 'rainstick') {
         iniciarPaloDeAgua(ctx, ambGain);
       } else if (tipo === 'handpan') {
-        dispararNotaHandpan(ctx, ambGain);
-        const id = setInterval(() => {
-          if (!ambActivo || !ambGain || !audioCtx) return;
-          if (Math.random() < 0.82) dispararNotaHandpan(audioCtx, ambGain);
-        }, 1150);
-        ambTimers.push(id);
+        iniciarHandpanAmbiente(ctx, ambGain);
       }
     }
 
     function detenerSonidoAmbiente() {
-      ambTimers.forEach(id => clearInterval(id));
+      ambTimers.forEach(id => {
+        clearInterval(id);
+        clearTimeout(id);
+      });
       ambTimers = [];
-      if (ambGain && audioCtx) ambGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+      if (ambGain && audioCtx) ambGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.12);
       const nodos = [...ambNodes]; ambNodes = [];
-      setTimeout(() => nodos.forEach(n => { try { n.stop(); } catch (e) {} }), 200);
+      setTimeout(() => nodos.forEach(n => { try { n.stop(); } catch (e) {} }), 250);
     }
 
     function cambiarVolumenAmbiente(val) {
       document.getElementById('amb-vol-txt').textContent = val + '%';
-      if (ambActivo && ambGain && audioCtx) ambGain.gain.setTargetAtTime((Number(val) / 100) * 0.5, audioCtx.currentTime, 0.05);
+      if (ambActivo && ambGain && audioCtx) {
+        const tipo = document.getElementById('amb-type').value;
+        const gananciaEscala = tipo === 'gong' ? 0.72 : (tipo === 'handpan' ? 0.62 : 0.55);
+        ambGain.gain.setTargetAtTime((Number(val) / 100) * gananciaEscala, audioCtx.currentTime, 0.05);
+      }
     }
 
     // Playlist de Subliminales / Códigos en bucle
@@ -866,11 +1020,10 @@
       if (ambActivo) toggleAmbiente();
       if (!subAudio.paused) toggleSubliminal();
     }
-    // Soporte para mantener reproducción activa al minimizar o cambiar de pestaña
+
     const keepAliveAudio = document.createElement('audio');
     keepAliveAudio.loop = true;
     keepAliveAudio.playsInline = true;
-    // Silencio PCM WAV mínimo (1 segundo, 8000Hz mono 8-bit) para anclar sesión multimedia en segundo plano
     (function prepararAudioAncla() {
       const sampleRate = 8000;
       const numSamples = sampleRate;
@@ -923,13 +1076,11 @@
           audioCtx.resume().catch(() => {});
         }
       } else {
-        // Al minimizar/ocultar la app: reanuda Web Audio y evita que YouTube se pause si el sistema lo permite
         sincronizarSesionSegundoPlano();
         setTimeout(() => {
           if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
           if (ytListo && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
             try {
-              // YT.PlayerState.PAUSED === 2
               if (ytPlayer.getPlayerState() === 2) {
                 ytPlayer.playVideo();
               }
