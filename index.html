@@ -154,14 +154,29 @@
     <h2><span>3. Ambiente Natural (Sin conexión)</span><button id="btn-amb" class="secondary" onclick="toggleAmbiente()">▶ Activar</button></h2>
     <div class="row">
       <select id="amb-type" class="styled-select" onchange="cambiarTipoAmbiente()">
-        <option value="rain">🌧️ Lluvia suave constante</option>
-        <option value="pink">🌸 Ruido Rosa (Sueño profundo)</option>
-        <option value="bowl">🥣 Cuenco Tibetano (432 Hz armónico)</option>
-        <option value="gong">🔔 Gong profundo (Resonancia grave)</option>
-        <option value="chimes">🎐 Campanas Armónicas (Brisa cristalina)</option>
-        <option value="rainstick">🎋 Palo de Agua (Cascada de semillas)</option>
-        <option value="handpan">🛸 Handpan (Escala Kurd / D menor)</option>
+        <optgroup label="Mis Archivos por Defecto (./sounds/)">
+          <option value="file_campanas" selected>🎐 Campanas (Archivo campanas.mp3)</option>
+          <option value="default_all">🎶 Mis 3 sonidos en bucle (Campanas · Handpan · Descanso)</option>
+          <option value="file_handpan">🛸 Handpan (Archivo handpan.mp3)</option>
+          <option value="file_descanso">🌙 Frecuencia de descanso (Archivo frecuencia-descanso.mp3)</option>
+        </optgroup>
+        <optgroup label="Sonidos Sintetizados (Sin archivos)">
+          <option value="rain">🌧️ Lluvia suave constante</option>
+          <option value="pink">🌸 Ruido Rosa (Sueño profundo)</option>
+          <option value="bowl">🥣 Cuenco Tibetano (432 Hz armónico)</option>
+          <option value="gong">🔔 Gong profundo (Resonancia grave)</option>
+          <option value="chimes">🎐 Campanas Armónicas (Sintético)</option>
+          <option value="rainstick">🎋 Palo de Agua (Cascada de semillas)</option>
+          <option value="handpan">🛸 Handpan D Kurd (Sintético)</option>
+        </optgroup>
       </select>
+    </div>
+    <div class="playlist-bar" id="amb-default-controls">
+      <span id="amb-default-status" style="font-size:0.78rem; color:var(--muted);">Campanas (./sounds/campanas.mp3)</span>
+      <div class="row" style="gap:6px;" id="amb-default-nav">
+        <button type="button" class="secondary small-btn" onclick="anteriorSonidoPorDefecto()">⏮</button>
+        <button type="button" class="secondary small-btn" onclick="siguienteSonidoPorDefecto()">⏭</button>
+      </div>
     </div>
     <div class="slider-group">
       <div class="slider-label"><span>Volumen Ambiente</span><span id="amb-vol-txt">30%</span></div>
@@ -427,9 +442,55 @@
       document.getElementById('align-progress-fill').style.width = '0%';
     }
 
-    let ambActivo = false, ambNodes = [], ambTimers = [], ambGain = null;
+    let ambActivo = false, ambNodes = [], ambTimers = [], ambGain = null, ambReverb = null, ambReverbGain = null;
 
-    function crearBufferRuido(ctx, segundos = 8) {
+    function crearReverbImpulso(ctx, duracion = 4.5, decaimiento = 2.5) {
+      const rate = ctx.sampleRate;
+      const length = Math.floor(rate * duracion);
+      const impulse = ctx.createBuffer(2, length, rate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = impulse.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < length; i++) {
+          const t = i / length;
+          const preDelay = i < rate * 0.025 ? 0.15 : 1.0;
+          const env = Math.pow(1 - t, decaimiento) * preDelay;
+          const white = (Math.random() * 2 - 1) * env;
+          lp = lp * 0.72 + white * 0.28;
+          data[i] = lp * 0.75;
+        }
+      }
+      return impulse;
+    }
+
+    function asegurarBusAmbiente(ctx) {
+      if (!ambGain) {
+        ambGain = ctx.createGain();
+        ambGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        ambGain.connect(ctx.destination);
+      }
+      if (!ambReverb) {
+        ambReverb = ctx.createConvolver();
+        ambReverb.buffer = crearReverbImpulso(ctx, 4.5, 2.5);
+        ambReverbGain = ctx.createGain();
+        ambReverbGain.gain.setValueAtTime(0.55, ctx.currentTime);
+        ambReverb.connect(ambReverbGain);
+        ambReverbGain.connect(ambGain);
+      }
+      return ambGain;
+    }
+
+    function conectarConReverb(ctx, nodoOrigen, destinoSeco, nivelReverb = 0.55) {
+      nodoOrigen.connect(destinoSeco);
+      if (ambReverb) {
+        const send = ctx.createGain();
+        send.gain.setValueAtTime(nivelReverb, ctx.currentTime);
+        nodoOrigen.connect(send);
+        send.connect(ambReverb);
+      }
+    }
+
+    function crearBufferRuido(ctx, segundos = 12) {
       const length = Math.floor(ctx.sampleRate * segundos);
       const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -439,7 +500,7 @@
       return buffer;
     }
 
-    function crearBufferRosa(ctx, segundos = 8) {
+    function crearBufferRosa(ctx, segundos = 12) {
       const length = Math.floor(ctx.sampleRate * segundos);
       const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const out = buffer.getChannelData(0);
@@ -452,40 +513,36 @@
         b3 = 0.86650 * b3 + w * 0.3104856;
         b4 = 0.55000 * b4 + w * 0.5329522;
         b5 = -0.7616 * b5 - w * 0.0168980;
-        out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.045;
+        out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.05;
         b6 = w * 0.115926;
       }
       return buffer;
     }
 
-    // Gong profundo: colchón grave continuo + golpes suaves y expansivos bien audibles
     function iniciarGongAmbiente(ctx, destino) {
-      const padGain = ctx.createGain();
-      padGain.gain.setValueAtTime(0.001, ctx.currentTime);
-      padGain.gain.setTargetAtTime(0.35, ctx.currentTime, 0.8);
-      padGain.connect(destino);
+      const now = ctx.currentTime;
+      if (ambReverbGain) ambReverbGain.gain.setValueAtTime(0.68, now);
 
-      const lowpass = ctx.createBiquadFilter();
-      lowpass.type = 'lowpass';
-      lowpass.frequency.setValueAtTime(340, ctx.currentTime);
-      lowpass.connect(padGain);
+      const droneBus = ctx.createGain();
+      droneBus.gain.setValueAtTime(0.45, now);
+      conectarConReverb(ctx, droneBus, destino, 0.65);
 
-      [73.42, 110.0, 146.83].forEach((freq, idx) => {
+      [82.41, 123.47, 164.81, 246.94].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         const lfo = ctx.createOscillator();
         const lfoG = ctx.createGain();
-        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.type = idx < 2 ? 'triangle' : 'sine';
         osc.frequency.value = freq;
-        g.gain.value = [0.50, 0.30, 0.18][idx];
+        g.gain.value = [0.45, 0.32, 0.22, 0.12][idx];
 
-        lfo.frequency.value = 0.09 + idx * 0.04;
-        lfoG.gain.value = 0.08;
+        lfo.frequency.value = 0.11 + idx * 0.04;
+        lfoG.gain.value = 0.07;
         lfo.connect(lfoG);
         lfoG.connect(g.gain);
 
         osc.connect(g);
-        g.connect(lowpass);
+        g.connect(droneBus);
         osc.start();
         lfo.start();
         ambNodes.push(osc, lfo);
@@ -493,18 +550,19 @@
 
       const golpeGong = () => {
         if (!ambActivo || !ambGain || !audioCtx) return;
-        const now = audioCtx.currentTime;
-        const bus = audioCtx.createGain();
-        bus.gain.setValueAtTime(0.9, now);
-        bus.connect(destino);
+        const t0 = audioCtx.currentTime;
+        const golpeBus = audioCtx.createGain();
+        golpeBus.gain.setValueAtTime(1.15, t0);
+        conectarConReverb(audioCtx, golpeBus, destino, 0.75);
 
         const parciales = [
-          { f: 73.42, amp: 0.58, dec: 11.0, type: 'sine' },
-          { f: 110.00, amp: 0.38, dec: 9.5, type: 'triangle' },
-          { f: 146.83, amp: 0.26, dec: 7.5, type: 'sine' },
-          { f: 220.00, amp: 0.16, dec: 5.5, type: 'sine' },
-          { f: 311.13, amp: 0.09, dec: 3.6, type: 'sine' }
+          { f: 82.41, amp: 0.65, dec: 11.5, type: 'triangle' },
+          { f: 123.47, amp: 0.48, dec: 10.0, type: 'sine' },
+          { f: 164.81, amp: 0.36, dec: 8.5, type: 'sine' },
+          { f: 246.94, amp: 0.24, dec: 6.5, type: 'sine' },
+          { f: 329.63, amp: 0.14, dec: 4.5, type: 'sine' }
         ];
+
         parciales.forEach((p, i) => {
           const osc = audioCtx.createOscillator();
           const g = audioCtx.createGain();
@@ -512,224 +570,258 @@
           const modG = audioCtx.createGain();
 
           osc.type = p.type;
-          osc.frequency.setValueAtTime(p.f * 0.982, now);
-          osc.frequency.exponentialRampToValueAtTime(p.f, now + 0.9);
+          osc.frequency.setValueAtTime(p.f * 0.975, t0);
+          osc.frequency.exponentialRampToValueAtTime(p.f, t0 + 0.85);
 
-          mod.frequency.value = 0.16 + i * 0.06;
-          modG.gain.value = p.f * 0.015;
+          mod.frequency.value = 0.2 + i * 0.07;
+          modG.gain.value = p.f * 0.018;
           mod.connect(modG);
           modG.connect(osc.frequency);
 
-          g.gain.setValueAtTime(0.0001, now);
-          g.gain.linearRampToValueAtTime(p.amp, now + 0.55);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + p.dec);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(p.amp, t0 + 0.32);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + p.dec);
 
           osc.connect(g);
-          g.connect(bus);
-          osc.start(now);
-          mod.start(now);
-          osc.stop(now + p.dec + 0.2);
-          mod.stop(now + p.dec + 0.2);
+          g.connect(golpeBus);
+          osc.start(t0);
+          mod.start(t0);
+          osc.stop(t0 + p.dec + 0.2);
+          mod.stop(t0 + p.dec + 0.2);
         });
       };
 
       golpeGong();
-      const timerId = setInterval(golpeGong, 11000);
+      const timerId = setInterval(golpeGong, 8500);
       ambTimers.push(timerId);
     }
 
-    function dispararCampanaArmonica(ctx, destino) {
+    function iniciarCampanasAmbiente(ctx, destino) {
       const now = ctx.currentTime;
-      const notas = [1046.5, 1318.5, 1567.98, 2093.0, 2637.02];
-      const base = notas[Math.floor(Math.random() * notas.length)];
-      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      if (pan) {
-        pan.pan.value = (Math.random() * 2 - 1) * 0.75;
-        pan.connect(destino);
-      }
-      const salida = pan || destino;
+      if (ambReverbGain) ambReverbGain.gain.setValueAtTime(0.78, now);
 
-      [1, 2.0, 2.756, 4.07].forEach((ratio, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        const dur = 3.8 / (idx * 0.65 + 1);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(base * ratio, now);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.18 / (idx + 1), now + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        osc.connect(g);
-        g.connect(salida);
-        osc.start(now);
-        osc.stop(now + dur + 0.08);
-      });
+      const chimesBus = ctx.createGain();
+      chimesBus.gain.setValueAtTime(0.85, now);
+      conectarConReverb(ctx, chimesBus, destino, 0.85);
+
+      const notas = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51];
+      let paso = 0;
+
+      const sonarCampana = (freq, fuerza = 0.24, dur = 5.2) => {
+        if (!ambActivo || !ambGain || !audioCtx) return;
+        const t0 = audioCtx.currentTime;
+        const pan = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+        if (pan) {
+          pan.pan.setValueAtTime((Math.random() * 2 - 1) * 0.82, t0);
+          pan.connect(chimesBus);
+        }
+        const salida = pan || chimesBus;
+
+        const sobretonos = [
+          { mult: 1.0, amp: fuerza, dec: dur, type: 'sine' },
+          { mult: 2.0, amp: fuerza * 0.55, dec: dur * 0.78, type: 'sine' },
+          { mult: 2.756, amp: fuerza * 0.28, dec: dur * 0.55, type: 'sine' },
+          { mult: 4.07, amp: fuerza * 0.14, dec: dur * 0.36, type: 'sine' }
+        ];
+
+        sobretonos.forEach((s) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = s.type;
+          osc.frequency.setValueAtTime(freq * s.mult, t0);
+
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(s.amp, t0 + 0.035);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + s.dec);
+
+          osc.connect(g);
+          g.connect(salida);
+          osc.start(t0);
+          osc.stop(t0 + s.dec + 0.1);
+        });
+      };
+
+      const cicloFluido = () => {
+        if (!ambActivo || !ambGain || !audioCtx) return;
+        const baseIdx = (paso * 2 + Math.floor(Math.random() * 2)) % notas.length;
+        sonarCampana(notas[baseIdx], 0.23, 5.4);
+
+        const nextIdx = (baseIdx + (Math.random() < 0.5 ? 2 : 3)) % notas.length;
+        const delay = 420 + Math.floor(Math.random() * 380);
+        const tDelay = setTimeout(() => {
+          sonarCampana(notas[nextIdx], 0.17, 4.8);
+        }, delay);
+        ambTimers.push(tDelay);
+
+        paso++;
+      };
+
+      cicloFluido();
+      const intervalo = setInterval(cicloFluido, 1350);
+      ambTimers.push(intervalo);
     }
 
-    // Palo de agua fluido y prolongado: base suave + capas de semillas lentas y solapadas
     function iniciarPaloDeAgua(ctx, destino) {
       const now = ctx.currentTime;
-      const masterRainstick = ctx.createGain();
-      masterRainstick.gain.setValueAtTime(0.001, now);
-      masterRainstick.gain.setTargetAtTime(0.68, now, 0.7);
-      masterRainstick.connect(destino);
+      if (ambReverbGain) ambReverbGain.gain.setValueAtTime(0.42, now);
+
+      const rainBus = ctx.createGain();
+      rainBus.gain.setValueAtTime(0.85, now);
+      conectarConReverb(ctx, rainBus, destino, 0.35);
 
       const baseSrc = ctx.createBufferSource();
-      baseSrc.buffer = crearBufferRosa(ctx, 10);
+      baseSrc.buffer = crearBufferRosa(ctx, 12);
       baseSrc.loop = true;
-      const baseFilter = ctx.createBiquadFilter();
-      baseFilter.type = 'bandpass';
-      baseFilter.frequency.setValueAtTime(1450, now);
-      baseFilter.Q.value = 1.3;
+
+      const baseBp = ctx.createBiquadFilter();
+      baseBp.type = 'bandpass';
+      baseBp.frequency.setValueAtTime(1550, now);
+      baseBp.Q.value = 1.1;
+
       const baseGain = ctx.createGain();
-      baseGain.gain.setValueAtTime(0.30, now);
-      baseSrc.connect(baseFilter);
-      baseFilter.connect(baseGain);
-      baseGain.connect(masterRainstick);
+      baseGain.gain.setValueAtTime(0.24, now);
+
+      baseSrc.connect(baseBp);
+      baseBp.connect(baseGain);
+      baseGain.connect(rainBus);
       baseSrc.start();
       ambNodes.push(baseSrc);
 
-      const lanzarCascada = () => {
+      const lanzarFlujoSuave = () => {
         if (!ambActivo || !ambGain || !audioCtx) return;
         const t0 = audioCtx.currentTime;
-        const dur = 6.5 + Math.random() * 3.5;
+        const dur = 8.0;
+        const pasos = 40;
 
         const src = audioCtx.createBufferSource();
-        src.buffer = crearBufferRuido(audioCtx, 10);
+        src.buffer = crearBufferRuido(audioCtx, 12);
         src.loop = true;
 
-        const bp = audioCtx.createBiquadFilter();
+        const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.Q.value = 2.1;
-        bp.frequency.setValueAtTime(2400 + Math.random() * 800, t0);
-        bp.frequency.exponentialRampToValueAtTime(1150 + Math.random() * 350, t0 + dur * 0.65);
-        bp.frequency.exponentialRampToValueAtTime(1750, t0 + dur);
+        bp.Q.value = 1.8;
+        bp.frequency.setValueAtTime(2600 + Math.random() * 600, t0);
+        bp.frequency.exponentialRampToValueAtTime(1150 + Math.random() * 300, t0 + dur * 0.7);
+        bp.frequency.exponentialRampToValueAtTime(1850, t0 + dur);
 
-        const g = audioCtx.createGain();
+        const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, t0);
-        g.gain.linearRampToValueAtTime(0.38, t0 + 1.4);
-        g.gain.setValueAtTime(0.32, t0 + dur * 0.6);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        for (let i = 1; i <= pasos; i++) {
+          const frac = i / pasos;
+          const curva = Math.pow(Math.sin(Math.PI * frac), 1.6) * 0.34;
+          g.gain.linearRampToValueAtTime(Math.max(0.0001, curva), t0 + dur * frac);
+        }
 
-        const pan = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+        const pan = ctx.createStereoPanner ? audioCtx.createStereoPanner() : null;
         if (pan) {
-          pan.pan.setValueAtTime((Math.random() * 2 - 1) * 0.5, t0);
-          pan.pan.linearRampToValueAtTime((Math.random() * 2 - 1) * 0.5, t0 + dur);
+          pan.pan.setValueAtTime(-0.45 + Math.random() * 0.3, t0);
+          pan.pan.linearRampToValueAtTime(0.45 - Math.random() * 0.3, t0 + dur);
           src.connect(bp);
           bp.connect(g);
           g.connect(pan);
-          pan.connect(masterRainstick);
+          pan.connect(rainBus);
         } else {
           src.connect(bp);
           bp.connect(g);
-          g.connect(masterRainstick);
+          g.connect(rainBus);
         }
 
         src.start(t0);
-        src.stop(t0 + dur + 0.15);
+        src.stop(t0 + dur + 0.1);
       };
 
-      lanzarCascada();
-      const t1 = setTimeout(lanzarCascada, 2800);
-      const t2 = setInterval(lanzarCascada, 5500);
-      ambTimers.push(t1, t2);
+      lanzarFlujoSuave();
+      const tA = setTimeout(lanzarFlujoSuave, 2600);
+      const tB = setTimeout(lanzarFlujoSuave, 5200);
+      const tLoop = setInterval(lanzarFlujoSuave, 7800);
+      ambTimers.push(tA, tB, tLoop);
     }
 
-    // Handpan armónico y fluido: drone armónico de fondo + frases melódicas en D Kurd con sustain largo
     function iniciarHandpanAmbiente(ctx, destino) {
       const now = ctx.currentTime;
+      if (ambReverbGain) ambReverbGain.gain.setValueAtTime(0.76, now);
+
       const panBus = ctx.createGain();
-      panBus.gain.setValueAtTime(0.001, now);
-      panBus.gain.setTargetAtTime(0.75, now, 0.6);
-      panBus.connect(destino);
+      panBus.gain.setValueAtTime(0.85, now);
+      conectarConReverb(ctx, panBus, destino, 0.82);
 
-      [146.83, 220.00].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        const lfo = ctx.createOscillator();
-        const lfoG = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        g.gain.value = idx === 0 ? 0.08 : 0.05;
+      const shellOsc = ctx.createOscillator();
+      const shellGain = ctx.createGain();
+      shellOsc.type = 'sine';
+      shellOsc.frequency.setValueAtTime(146.83, now);
+      shellGain.gain.setValueAtTime(0.055, now);
+      shellOsc.connect(shellGain);
+      shellGain.connect(panBus);
+      shellOsc.start();
+      ambNodes.push(shellOsc);
 
-        lfo.frequency.value = 0.12 + idx * 0.05;
-        lfoG.gain.value = 0.025;
-        lfo.connect(lfoG);
-        lfoG.connect(g.gain);
-
-        osc.connect(g);
-        g.connect(panBus);
-        osc.start();
-        lfo.start();
-        ambNodes.push(osc, lfo);
-      });
-
-      const escala = [146.83, 220.00, 233.08, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00];
-      const frases = [
-        [0, 4, 6, 4, 2, 1],
-        [4, 5, 6, 8, 6, 4],
-        [1, 3, 4, 6, 5, 3],
-        [6, 4, 3, 1, 0, 4]
+      const escala = [146.83, 220.00, 233.08, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 523.25];
+      const motivos = [
+        [0, 4, 6, 7, 6, 4, 5, 4],
+        [4, 6, 8, 9, 8, 6, 4, 2],
+        [1, 4, 5, 6, 4, 3, 4, 1],
+        [6, 7, 8, 6, 4, 5, 6, 8]
       ];
-      let idxFrase = 0;
-      let idxNota = 0;
+      let idxMotivo = 0;
+      let idxPaso = 0;
 
-      const tocarNotaHandpan = (notaIdx, duracionBase = 5.4, vel = 0.24) => {
+      const pulsarNota = (idxNota, duracion = 5.8, amp = 0.26) => {
         if (!ambActivo || !ambGain || !audioCtx) return;
         const t0 = audioCtx.currentTime;
-        const freq = escala[notaIdx % escala.length];
+        const freq = escala[idxNota % escala.length];
 
         const pan = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
         if (pan) {
-          const posicion = ((notaIdx % 5) - 2) * 0.28;
-          pan.pan.setValueAtTime(posicion, t0);
+          pan.pan.setValueAtTime(((idxNota % 7) - 3) * 0.22, t0);
           pan.connect(panBus);
         }
         const salida = pan || panBus;
 
         const parciales = [
-          { mult: 1.0, amp: vel, dec: duracionBase, type: 'sine' },
-          { mult: 2.0, amp: vel * 0.45, dec: duracionBase * 0.72, type: 'sine' },
-          { mult: 2.998, amp: vel * 0.14, dec: duracionBase * 0.42, type: 'sine' }
+          { mult: 1.0, gAmp: amp, dec: duracion, type: 'sine' },
+          { mult: 2.0, gAmp: amp * 0.52, dec: duracion * 0.78, type: 'sine' },
+          { mult: 2.998, gAmp: amp * 0.22, dec: duracion * 0.52, type: 'sine' }
         ];
 
         parciales.forEach((p) => {
           const osc = audioCtx.createOscillator();
           const g = audioCtx.createGain();
           osc.type = p.type;
-          osc.frequency.setValueAtTime(freq * p.mult * 1.008, t0);
-          osc.frequency.exponentialRampToValueAtTime(freq * p.mult, t0 + 0.09);
+          osc.frequency.setValueAtTime(freq * p.mult * 1.01, t0);
+          osc.frequency.exponentialRampToValueAtTime(freq * p.mult, t0 + 0.06);
 
           g.gain.setValueAtTime(0.0001, t0);
-          g.gain.linearRampToValueAtTime(p.amp, t0 + 0.06);
+          g.gain.linearRampToValueAtTime(p.gAmp, t0 + 0.025);
           g.gain.exponentialRampToValueAtTime(0.0001, t0 + p.dec);
 
           osc.connect(g);
           g.connect(salida);
           osc.start(t0);
-          osc.stop(t0 + p.dec + 0.15);
+          osc.stop(t0 + p.dec + 0.12);
         });
       };
 
-      const pasoMelodico = () => {
+      const avanzarHandpan = () => {
         if (!ambActivo || !ambGain || !audioCtx) return;
-        const fraseActual = frases[idxFrase % frases.length];
-        const notaActual = fraseActual[idxNota % fraseActual.length];
-        tocarNotaHandpan(notaActual, 5.6, 0.23);
+        const motivo = motivos[idxMotivo % motivos.length];
+        const nota = motivo[idxPaso % motivo.length];
+        pulsarNota(nota, 5.8, 0.25);
 
-        if (idxNota === 1 || idxNota === 4) {
-          const armonia = (notaActual + 2) < escala.length ? notaActual + 2 : notaActual - 2;
-          setTimeout(() => tocarNotaHandpan(Math.max(0, armonia), 6.2, 0.12), 280);
+        if (idxPaso % 2 === 1) {
+          const ecoIdx = Math.min(escala.length - 1, nota + 2);
+          const tEco = setTimeout(() => pulsarNota(ecoIdx, 5.2, 0.14), 460);
+          ambTimers.push(tEco);
         }
 
-        idxNota++;
-        if (idxNota >= fraseActual.length) {
-          idxNota = 0;
-          idxFrase++;
+        idxPaso++;
+        if (idxPaso >= motivo.length) {
+          idxPaso = 0;
+          idxMotivo++;
         }
       };
 
-      pasoMelodico();
-      const intervalo = setInterval(pasoMelodico, 1750);
+      avanzarHandpan();
+      const intervalo = setInterval(avanzarHandpan, 920);
       ambTimers.push(intervalo);
     }
 
@@ -744,19 +836,166 @@
       }
     }
 
-    function cambiarTipoAmbiente() { if (ambActivo) { detenerSonidoAmbiente(); iniciarSonidoAmbiente(); } }
+    // Tus 3 archivos relajantes por defecto alojados en ./sounds/ dentro del repositorio
+    const SONIDOS_RELAJANTES_DEFECTO = [
+      { id: 'file_campanas', nombre: 'Campanas', archivo: './sounds/campanas.mp3', respaldo: 'chimes' },
+      { id: 'file_handpan', nombre: 'Handpan', archivo: './sounds/handpan.mp3', respaldo: 'handpan' },
+      { id: 'file_descanso', nombre: 'Frecuencia de descanso', archivo: './sounds/frecuencia-descanso.mp3', respaldo: 'bowl' }
+    ];
+
+    let ambDefaultIndex = 0;
+    const ambDefaultAudio = document.createElement('audio');
+    ambDefaultAudio.preload = 'auto';
+    ambDefaultAudio.playsInline = true;
+    let ambDefaultSourceNode = null;
+
+    function esModoArchivoPorDefecto(tipo) {
+      return tipo === 'default_all' || tipo.startsWith('file_');
+    }
+
+    function actualizarVisibilidadControlesDefecto() {
+      const tipo = document.getElementById('amb-type').value;
+      const box = document.getElementById('amb-default-controls');
+      const nav = document.getElementById('amb-default-nav');
+      const esArchivo = esModoArchivoPorDefecto(tipo);
+      if (box) box.classList.toggle('hidden', !esArchivo);
+      if (nav) nav.classList.toggle('hidden', tipo !== 'default_all');
+
+      let idxMostrar = ambDefaultIndex;
+      if (tipo.startsWith('file_')) {
+        const found = SONIDOS_RELAJANTES_DEFECTO.findIndex(s => s.id === tipo);
+        if (found !== -1) idxMostrar = found;
+      }
+      const pista = SONIDOS_RELAJANTES_DEFECTO[idxMostrar] || SONIDOS_RELAJANTES_DEFECTO[0];
+      const lbl = document.getElementById('amb-default-status');
+      if (lbl && pista) {
+        lbl.textContent = tipo === 'default_all'
+          ? `${idxMostrar + 1}/${SONIDOS_RELAJANTES_DEFECTO.length} · ${pista.nombre} (${pista.archivo})`
+          : `${pista.nombre} (${pista.archivo})`;
+      }
+    }
+
+    function cambiarTipoAmbiente() {
+      actualizarVisibilidadControlesDefecto();
+      if (ambActivo) { detenerSonidoAmbiente(); iniciarSonidoAmbiente(); }
+    }
+
+    function iniciarSonidosPorDefecto(ctx, destino, idx = 0, modo = 'default_all') {
+      if (SONIDOS_RELAJANTES_DEFECTO.length === 0) return;
+
+      if (modo.startsWith('file_')) {
+        const found = SONIDOS_RELAJANTES_DEFECTO.findIndex(s => s.id === modo);
+        ambDefaultIndex = found !== -1 ? found : 0;
+      } else {
+        ambDefaultIndex = ((idx % SONIDOS_RELAJANTES_DEFECTO.length) + SONIDOS_RELAJANTES_DEFECTO.length) % SONIDOS_RELAJANTES_DEFECTO.length;
+      }
+
+      const item = SONIDOS_RELAJANTES_DEFECTO[ambDefaultIndex];
+      actualizarVisibilidadControlesDefecto();
+
+      if (!ambDefaultSourceNode) {
+        try {
+          ambDefaultSourceNode = ctx.createMediaElementSource(ambDefaultAudio);
+          ambDefaultSourceNode.connect(destino);
+        } catch (e) {}
+      }
+
+      ambDefaultAudio.loop = modo.startsWith('file_');
+
+      ambDefaultAudio.onerror = () => {
+        const tipoActual = document.getElementById('amb-type').value;
+        if (ambActivo && esModoArchivoPorDefecto(tipoActual)) {
+          const lbl = document.getElementById('amb-default-status');
+          if (lbl) lbl.textContent = `${item.nombre} (sube ${item.archivo} · usando respaldo sintético)`;
+          if (item.respaldo === 'chimes') iniciarCampanasAmbiente(ctx, destino);
+          else if (item.respaldo === 'handpan') iniciarHandpanAmbiente(ctx, destino);
+          else iniciarCuencoAmbiente(ctx, destino);
+        }
+      };
+
+      ambDefaultAudio.onended = () => {
+        const tipoActual = document.getElementById('amb-type').value;
+        if (!ambActivo || !esModoArchivoPorDefecto(tipoActual)) return;
+        if (tipoActual === 'default_all') {
+          iniciarSonidosPorDefecto(ctx, destino, ambDefaultIndex + 1, 'default_all');
+        } else {
+          ambDefaultAudio.currentTime = 0;
+          ambDefaultAudio.play().catch(() => {});
+        }
+      };
+
+      ambDefaultAudio.src = item.archivo;
+      ambDefaultAudio.currentTime = 0;
+      ambDefaultAudio.play().catch(() => {});
+    }
+
+    function detenerSonidosPorDefecto() {
+      ambDefaultAudio.onerror = null;
+      ambDefaultAudio.onended = null;
+      ambDefaultAudio.loop = false;
+      if (!ambDefaultAudio.paused) ambDefaultAudio.pause();
+    }
+
+    function anteriorSonidoPorDefecto() {
+      ambDefaultIndex = (ambDefaultIndex - 1 + SONIDOS_RELAJANTES_DEFECTO.length) % SONIDOS_RELAJANTES_DEFECTO.length;
+      actualizarVisibilidadControlesDefecto();
+      if (!ambActivo) return;
+      detenerSonidoAmbiente();
+      iniciarSonidoAmbiente();
+    }
+
+    function siguienteSonidoPorDefecto() {
+      ambDefaultIndex = (ambDefaultIndex + 1) % SONIDOS_RELAJANTES_DEFECTO.length;
+      actualizarVisibilidadControlesDefecto();
+      if (!ambActivo) return;
+      detenerSonidoAmbiente();
+      iniciarSonidoAmbiente();
+    }
+
+    function iniciarCuencoAmbiente(ctx, destino) {
+      if (ambReverbGain) ambReverbGain.gain.setValueAtTime(0.65, ctx.currentTime);
+      [216, 432, 648.5, 1188].forEach((freq, idx) => {
+        const pesos = [0.4, 0.35, 0.15, 0.1];
+        const osc = ctx.createOscillator(), oscG = ctx.createGain();
+        const lfo = ctx.createOscillator(), lfoG = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = freq; oscG.gain.value = pesos[idx] * 0.3;
+        lfo.frequency.value = 0.15 + idx * 0.05; lfoG.gain.value = pesos[idx] * 0.12;
+        lfo.connect(lfoG); lfoG.connect(oscG.gain); osc.connect(oscG);
+        conectarConReverb(ctx, oscG, destino, 0.6);
+        osc.start(); lfo.start(); ambNodes.push(osc, lfo);
+      });
+    }
+
+    function obtenerMultiplicadorAmbiente(tipo) {
+      const escalaGanancia = {
+        rain: 0.55,
+        pink: 0.55,
+        bowl: 0.58,
+        gong: 0.85,
+        chimes: 0.68,
+        rainstick: 0.65,
+        handpan: 0.72,
+        default_all: 0.80,
+        file_campanas: 0.80,
+        file_handpan: 0.80,
+        file_descanso: 0.80
+      };
+      return escalaGanancia[tipo] || 0.65;
+    }
 
     function iniciarSonidoAmbiente() {
       const ctx = obtenerAudioCtx();
       const tipo = document.getElementById('amb-type').value;
       const vol = parseFloat(document.getElementById('amb-vol').value) / 100;
-      ambGain = ctx.createGain();
-      ambGain.gain.setValueAtTime(0.001, ctx.currentTime);
-      const gananciaEscala = tipo === 'gong' ? 0.72 : (tipo === 'handpan' ? 0.62 : 0.55);
-      ambGain.gain.setTargetAtTime(vol * gananciaEscala, ctx.currentTime, 0.25);
-      ambGain.connect(ctx.destination);
+      const destino = asegurarBusAmbiente(ctx);
+
+      const mult = obtenerMultiplicadorAmbiente(tipo);
+      ambGain.gain.cancelScheduledValues(ctx.currentTime);
+      ambGain.gain.setValueAtTime(Math.max(0.0001, ambGain.gain.value || 0.0001), ctx.currentTime);
+      ambGain.gain.setTargetAtTime(Math.max(0.0001, vol * mult), ctx.currentTime, 0.2);
 
       if (tipo === 'rain' || tipo === 'pink') {
+        if (ambReverbGain) ambReverbGain.gain.setValueAtTime(0.3, ctx.currentTime);
         const bufferSize = ctx.sampleRate * 4;
         const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
         const output = noiseBuffer.getChannelData(0);
@@ -774,35 +1013,25 @@
         filter.type = tipo === 'rain' ? 'bandpass' : 'lowpass';
         filter.frequency.value = tipo === 'rain' ? 1100 : 550;
         if (tipo === 'rain') filter.Q.value = 0.7;
-        src.connect(filter); filter.connect(ambGain); src.start();
+        src.connect(filter); filter.connect(destino); src.start();
         ambNodes.push(src);
       } else if (tipo === 'bowl') {
-        [216, 432, 648.5, 1188].forEach((freq, idx) => {
-          const pesos = [0.4, 0.35, 0.15, 0.1];
-          const osc = ctx.createOscillator(), oscG = ctx.createGain();
-          const lfo = ctx.createOscillator(), lfoG = ctx.createGain();
-          osc.type = 'sine'; osc.frequency.value = freq; oscG.gain.value = pesos[idx] * 0.3;
-          lfo.frequency.value = 0.15 + idx * 0.05; lfoG.gain.value = pesos[idx] * 0.12;
-          lfo.connect(lfoG); lfoG.connect(oscG.gain); osc.connect(oscG); oscG.connect(ambGain);
-          osc.start(); lfo.start(); ambNodes.push(osc, lfo);
-        });
+        iniciarCuencoAmbiente(ctx, destino);
       } else if (tipo === 'gong') {
-        iniciarGongAmbiente(ctx, ambGain);
+        iniciarGongAmbiente(ctx, destino);
       } else if (tipo === 'chimes') {
-        dispararCampanaArmonica(ctx, ambGain);
-        const id = setInterval(() => {
-          if (!ambActivo || !ambGain || !audioCtx) return;
-          if (Math.random() < 0.75) dispararCampanaArmonica(audioCtx, ambGain);
-        }, 1600);
-        ambTimers.push(id);
+        iniciarCampanasAmbiente(ctx, destino);
       } else if (tipo === 'rainstick') {
-        iniciarPaloDeAgua(ctx, ambGain);
+        iniciarPaloDeAgua(ctx, destino);
       } else if (tipo === 'handpan') {
-        iniciarHandpanAmbiente(ctx, ambGain);
+        iniciarHandpanAmbiente(ctx, destino);
+      } else if (esModoArchivoPorDefecto(tipo)) {
+        iniciarSonidosPorDefecto(ctx, destino, ambDefaultIndex, tipo);
       }
     }
 
     function detenerSonidoAmbiente() {
+      detenerSonidosPorDefecto();
       ambTimers.forEach(id => {
         clearInterval(id);
         clearTimeout(id);
@@ -817,8 +1046,8 @@
       document.getElementById('amb-vol-txt').textContent = val + '%';
       if (ambActivo && ambGain && audioCtx) {
         const tipo = document.getElementById('amb-type').value;
-        const gananciaEscala = tipo === 'gong' ? 0.72 : (tipo === 'handpan' ? 0.62 : 0.55);
-        ambGain.gain.setTargetAtTime((Number(val) / 100) * gananciaEscala, audioCtx.currentTime, 0.05);
+        const mult = obtenerMultiplicadorAmbiente(tipo);
+        ambGain.gain.setTargetAtTime(Math.max(0.0001, (Number(val) / 100) * mult), audioCtx.currentTime, 0.05);
       }
     }
 
@@ -1050,7 +1279,7 @@
     })();
 
     function sincronizarSesionSegundoPlano() {
-      const hayAudioActivo = Boolean(oscActivo || ambActivo || (subAudio && !subAudio.paused));
+      const hayAudioActivo = Boolean(oscActivo || ambActivo || (subAudio && !subAudio.paused) || (ambDefaultAudio && !ambDefaultAudio.paused));
       if (hayAudioActivo) {
         if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
         if (keepAliveAudio.paused) keepAliveAudio.play().catch(() => {});
@@ -1091,6 +1320,7 @@
     });
 
     setInterval(sincronizarSesionSegundoPlano, 4000);
+    actualizarVisibilidadControlesDefecto();
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

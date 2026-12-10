@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mezclador-zen-v7';
+const CACHE_NAME = 'mezclador-zen-v11';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
