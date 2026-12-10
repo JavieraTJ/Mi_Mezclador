@@ -154,7 +154,13 @@
     <h2><span>3. Ambiente Natural (Sin conexión)</span><button id="btn-amb" class="secondary" onclick="toggleAmbiente()">▶ Activar</button></h2>
     <div class="row">
       <select id="amb-type" class="styled-select" onchange="cambiarTipoAmbiente()">
-        <option value="rain">🌧️ Lluvia suave constante</option><option value="pink">🌸 Ruido Rosa (Sueño profundo)</option><option value="bowl">🥣 Cuenco Tibetano (432 Hz armónico)</option>
+        <option value="rain">🌧️ Lluvia suave constante</option>
+        <option value="pink">🌸 Ruido Rosa (Sueño profundo)</option>
+        <option value="bowl">🥣 Cuenco Tibetano (432 Hz armónico)</option>
+        <option value="gong">🔔 Gong profundo (Resonancia grave)</option>
+        <option value="chimes">🎐 Campanas Armónicas (Brisa cristalina)</option>
+        <option value="rainstick">🎋 Palo de Agua (Cascada de semillas)</option>
+        <option value="handpan">🛸 Handpan (Escala Kurd / D menor)</option>
       </select>
     </div>
     <div class="slider-group">
@@ -421,7 +427,157 @@
       document.getElementById('align-progress-fill').style.width = '0%';
     }
 
-    let ambActivo = false, ambNodes = [], ambGain = null;
+    let ambActivo = false, ambNodes = [], ambTimers = [], ambGain = null;
+
+    function crearBufferRuido(ctx, segundos = 4) {
+      const length = Math.floor(ctx.sampleRate * segundos);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      return buffer;
+    }
+
+    function dispararGolpeGong(ctx, destino) {
+      const now = ctx.currentTime;
+      const parciales = [
+        { f: 65.41, amp: 0.42, dec: 8.5, type: 'sine' },
+        { f: 98.00, amp: 0.24, dec: 7.0, type: 'triangle' },
+        { f: 130.81, amp: 0.16, dec: 5.5, type: 'sine' },
+        { f: 196.00, amp: 0.10, dec: 4.2, type: 'sine' },
+        { f: 277.18, amp: 0.06, dec: 2.8, type: 'sine' }
+      ];
+      parciales.forEach((p, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const mod = ctx.createOscillator();
+        const modG = ctx.createGain();
+        osc.type = p.type;
+        osc.frequency.setValueAtTime(p.f * 0.985, now);
+        osc.frequency.exponentialRampToValueAtTime(p.f, now + 0.65);
+
+        mod.frequency.value = 0.22 + i * 0.08;
+        modG.gain.value = p.f * 0.012;
+        mod.connect(modG);
+        modG.connect(osc.frequency);
+
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(p.amp, now + 0.45);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + p.dec);
+
+        osc.connect(g);
+        g.connect(destino);
+        osc.start(now);
+        mod.start(now);
+        osc.stop(now + p.dec + 0.15);
+        mod.stop(now + p.dec + 0.15);
+      });
+    }
+
+    function dispararCampanaArmonica(ctx, destino) {
+      const now = ctx.currentTime;
+      const notas = [1046.5, 1318.5, 1567.98, 2093.0, 2637.02];
+      const base = notas[Math.floor(Math.random() * notas.length)];
+      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (pan) {
+        pan.pan.value = (Math.random() * 2 - 1) * 0.75;
+        pan.connect(destino);
+      }
+      const salida = pan || destino;
+
+      [1, 2.0, 2.756, 4.07].forEach((ratio, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const dur = (3.4 / (idx * 0.7 + 1));
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(base * ratio, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.16 / (idx + 1), now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(g);
+        g.connect(salida);
+        osc.start(now);
+        osc.stop(now + dur + 0.05);
+      });
+    }
+
+    function iniciarPaloDeAgua(ctx, destino) {
+      const src = ctx.createBufferSource();
+      src.buffer = crearBufferRuido(ctx, 5);
+      src.loop = true;
+
+      const bandpass = ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.setValueAtTime(1600, ctx.currentTime);
+      bandpass.Q.value = 3.2;
+
+      const envGain = ctx.createGain();
+      envGain.gain.setValueAtTime(0.001, ctx.currentTime);
+
+      const lfoFreq = ctx.createOscillator();
+      const lfoFreqGain = ctx.createGain();
+      lfoFreq.frequency.value = 0.28;
+      lfoFreqGain.gain.value = 950;
+      lfoFreq.connect(lfoFreqGain);
+      lfoFreqGain.connect(bandpass.frequency);
+
+      const lfoAmp = ctx.createOscillator();
+      const lfoAmpGain = ctx.createGain();
+      lfoAmp.frequency.value = 0.35;
+      lfoAmpGain.gain.value = 0.22;
+      lfoAmp.connect(lfoAmpGain);
+      lfoAmpGain.connect(envGain.gain);
+
+      src.connect(bandpass);
+      bandpass.connect(envGain);
+      envGain.connect(destino);
+
+      src.start();
+      lfoFreq.start();
+      lfoAmp.start();
+      ambNodes.push(src, lfoFreq, lfoAmp);
+    }
+
+    function dispararNotaHandpan(ctx, destino) {
+      // Escala D Kurd / Armónica relajante (Hz)
+      const escala = [146.83, 220.00, 246.94, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
+      const freq = escala[Math.floor(Math.random() * escala.length)];
+      const now = ctx.currentTime;
+
+      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (pan) {
+        pan.pan.value = (Math.random() * 2 - 1) * 0.6;
+        pan.connect(destino);
+      }
+      const salida = pan || destino;
+
+      // Fundamental + octava + quinta armónica típica del handpan
+      const armonicos = [
+        { mult: 1, amp: 0.28, dec: 3.6, type: 'sine' },
+        { mult: 2, amp: 0.14, dec: 2.4, type: 'sine' },
+        { mult: 2.99, amp: 0.06, dec: 1.5, type: 'triangle' }
+      ];
+
+      armonicos.forEach((h) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = h.type;
+        // Pequeño pitch-bend inicial del golpe metálico
+        osc.frequency.setValueAtTime(freq * h.mult * 1.015, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * h.mult, now + 0.05);
+
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(h.amp, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + h.dec);
+
+        osc.connect(g);
+        g.connect(salida);
+        osc.start(now);
+        osc.stop(now + h.dec + 0.08);
+      });
+    }
+
     function toggleAmbiente() {
       const btn = document.getElementById('btn-amb');
       if (!ambActivo) {
@@ -443,6 +599,7 @@
       ambGain.gain.setValueAtTime(0.001, ctx.currentTime);
       ambGain.gain.setTargetAtTime(vol * 0.5, ctx.currentTime, 0.2);
       ambGain.connect(ctx.destination);
+
       if (tipo === 'rain' || tipo === 'pink') {
         const bufferSize = ctx.sampleRate * 4;
         const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
@@ -473,10 +630,34 @@
           lfo.connect(lfoG); lfoG.connect(oscG.gain); osc.connect(oscG); oscG.connect(ambGain);
           osc.start(); lfo.start(); ambNodes.push(osc, lfo);
         });
+      } else if (tipo === 'gong') {
+        dispararGolpeGong(ctx, ambGain);
+        const id = setInterval(() => {
+          if (ambActivo && ambGain && audioCtx) dispararGolpeGong(audioCtx, ambGain);
+        }, 9000);
+        ambTimers.push(id);
+      } else if (tipo === 'chimes') {
+        dispararCampanaArmonica(ctx, ambGain);
+        const id = setInterval(() => {
+          if (!ambActivo || !ambGain || !audioCtx) return;
+          if (Math.random() < 0.75) dispararCampanaArmonica(audioCtx, ambGain);
+        }, 1600);
+        ambTimers.push(id);
+      } else if (tipo === 'rainstick') {
+        iniciarPaloDeAgua(ctx, ambGain);
+      } else if (tipo === 'handpan') {
+        dispararNotaHandpan(ctx, ambGain);
+        const id = setInterval(() => {
+          if (!ambActivo || !ambGain || !audioCtx) return;
+          if (Math.random() < 0.82) dispararNotaHandpan(audioCtx, ambGain);
+        }, 1150);
+        ambTimers.push(id);
       }
     }
 
     function detenerSonidoAmbiente() {
+      ambTimers.forEach(id => clearInterval(id));
+      ambTimers = [];
       if (ambGain && audioCtx) ambGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
       const nodos = [...ambNodes]; ambNodes = [];
       setTimeout(() => nodos.forEach(n => { try { n.stop(); } catch (e) {} }), 200);
@@ -685,6 +866,81 @@
       if (ambActivo) toggleAmbiente();
       if (!subAudio.paused) toggleSubliminal();
     }
+    // Soporte para mantener reproducción activa al minimizar o cambiar de pestaña
+    const keepAliveAudio = document.createElement('audio');
+    keepAliveAudio.loop = true;
+    keepAliveAudio.playsInline = true;
+    // Silencio PCM WAV mínimo (1 segundo, 8000Hz mono 8-bit) para anclar sesión multimedia en segundo plano
+    (function prepararAudioAncla() {
+      const sampleRate = 8000;
+      const numSamples = sampleRate;
+      const buffer = new ArrayBuffer(44 + numSamples);
+      const view = new DataView(buffer);
+      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + numSamples, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate, true);
+      view.setUint16(32, 1, true);
+      view.setUint16(34, 8, true);
+      writeStr(36, 'data');
+      view.setUint32(40, numSamples, true);
+      for (let i = 0; i < numSamples; i++) view.setUint8(44 + i, 128);
+      const blob = new Blob([buffer], { type: 'audio/wav' });
+      keepAliveAudio.src = URL.createObjectURL(blob);
+      keepAliveAudio.volume = 0.01;
+    })();
+
+    function sincronizarSesionSegundoPlano() {
+      const hayAudioActivo = Boolean(oscActivo || ambActivo || (subAudio && !subAudio.paused));
+      if (hayAudioActivo) {
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (keepAliveAudio.paused) keepAliveAudio.play().catch(() => {});
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: 'Mezclador Zen',
+            artist: 'Frecuencias · Ambiente · Códigos',
+            album: 'Mi Mezclador'
+          });
+          navigator.mediaSession.playbackState = 'playing';
+        }
+      } else {
+        if (!keepAliveAudio.paused) keepAliveAudio.pause();
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = 'paused';
+        }
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      } else {
+        // Al minimizar/ocultar la app: reanuda Web Audio y evita que YouTube se pause si el sistema lo permite
+        sincronizarSesionSegundoPlano();
+        setTimeout(() => {
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          if (ytListo && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+            try {
+              // YT.PlayerState.PAUSED === 2
+              if (ytPlayer.getPlayerState() === 2) {
+                ytPlayer.playVideo();
+              }
+            } catch (e) {}
+          }
+        }, 250);
+      }
+    });
+
+    setInterval(sincronizarSesionSegundoPlano, 4000);
+
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
